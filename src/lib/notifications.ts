@@ -75,46 +75,59 @@ export async function showLoomNotification(payload: {
   title: string;
   body: string;
   tag?: string;
-}): Promise<boolean> {
-  if (!isNotificationSupported() || Notification.permission !== "granted") {
-    return false;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isNotificationSupported()) {
+    return { ok: false, error: "Browser Notification API is not supported." };
+  }
+  if (Notification.permission !== "granted") {
+    return {
+      ok: false,
+      error: `Notification permission is "${Notification.permission}".`,
+    };
   }
 
-  const options: NotificationOptions & {
-    renotify?: boolean;
-    vibrate?: number[];
-  } = {
-    body: payload.body,
-    icon: "/icons/icon-192.svg",
-    badge: "/icons/icon-192.svg",
-    tag: payload.tag ?? "wishboard-loom-complete",
-    renotify: true,
-    vibrate: [180, 90, 180],
-  };
+  const tag = payload.tag ?? `wishboard-loom-${Date.now()}`;
+
+  // Try direct Notification constructor first (instant & reliable on desktop browsers).
+  try {
+    const note = new Notification(payload.title, {
+      body: payload.body,
+      tag,
+    });
+    note.onclick = () => {
+      window.focus();
+      note.close();
+    };
+    return { ok: true };
+  } catch {
+    // Mobile PWAs (Android Chrome / iOS Safari) forbid direct constructor and require Service Worker.
+  }
 
   try {
     if ("serviceWorker" in navigator) {
       const reg = await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 600)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
       ]);
       if (reg && "showNotification" in reg) {
-        await reg.showNotification(payload.title, options);
-        return true;
+        const swOptions: NotificationOptions & {
+          renotify?: boolean;
+          vibrate?: number[];
+        } = {
+          body: payload.body,
+          tag,
+          renotify: true,
+          vibrate: [180, 90, 180],
+        };
+        await reg.showNotification(payload.title, swOptions);
+        return { ok: true };
       }
     }
-  } catch {
-    // Fall back to direct Notification constructor below
-  }
-
-  try {
-    const note = new Notification(payload.title, options);
-    note.onclick = () => {
-      window.focus();
-      note.close();
+    return { ok: false, error: "Service Worker not active for notifications." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to show notification.",
     };
-    return true;
-  } catch {
-    return false;
   }
 }

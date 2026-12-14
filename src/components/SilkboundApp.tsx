@@ -230,12 +230,18 @@ export function SilkboundApp() {
         } catch {
           // Ignore storage errors
         }
-        await showLoomNotification({
+        const sent = await showLoomNotification({
           title: "Loom Alerts Enabled",
           body: "You'll receive a notification whenever a Loom timer finishes.",
           tag: "wishboard-loom-test",
         });
-        pushToast("Loom Alerts Enabled", "System notifications are now active.", "gold");
+        pushToast(
+          "Loom Alerts Enabled",
+          sent.ok
+            ? "System notifications are now active."
+            : sent.error ?? "Permission granted, test alert skipped.",
+          sent.ok ? "gold" : "cyan"
+        );
       } else {
         pushToast(
           "Permission Not Granted",
@@ -263,6 +269,25 @@ export function SilkboundApp() {
       return next;
     });
   }, [pushToast]);
+
+  const handleTestNotification = useCallback(async () => {
+    unlockBellAudio();
+    if (soundEnabled) playBellChime();
+    const res = await showLoomNotification({
+      title: "Loom Test Alert",
+      body: "Notifications are working. You'll be alerted when sessions end.",
+      tag: `wishboard-loom-test-${Date.now()}`,
+    });
+    if (res.ok) {
+      pushToast(
+        "Test Notification Sent",
+        "If no banner appeared, check Windows Focus Assist / OS notification settings.",
+        "gold"
+      );
+    } else {
+      pushToast("Notification Failed", res.error ?? "Permission not granted.", "crimson");
+    }
+  }, [soundEnabled, pushToast]);
 
   const handleCompletePomodoro = useCallback(async () => {
     setGlobalBusy(true);
@@ -317,6 +342,7 @@ export function SilkboundApp() {
         void showLoomNotification({
           title: noteTitle,
           body: detailLine,
+          tag: `wishboard-loom-complete-${Date.now()}`,
         });
       }
 
@@ -365,9 +391,28 @@ export function SilkboundApp() {
     const interval = setInterval(tickTimer, 1000);
     document.addEventListener("visibilitychange", tickTimer);
 
+    // Web Worker ticker is immune to background-tab timer throttling in desktop browsers
+    let worker: Worker | null = null;
+    let workerUrl: string | null = null;
+    if (typeof Worker !== "undefined" && typeof Blob !== "undefined") {
+      try {
+        const blob = new Blob(
+          ["setInterval(() => postMessage('tick'), 1000);"],
+          { type: "application/javascript" }
+        );
+        workerUrl = URL.createObjectURL(blob);
+        worker = new Worker(workerUrl);
+        worker.onmessage = () => tickTimer();
+      } catch {
+        worker = null;
+      }
+    }
+
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", tickTimer);
+      if (worker) worker.terminate();
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
     };
   }, [activePomodoro, handleCompletePomodoro]);
 
@@ -623,6 +668,11 @@ export function SilkboundApp() {
   const handleStartPomodoro = async () => {
     unlockBellAudio();
     setTabAlertTitle(null);
+    if (notificationsEnabled && getNotificationPermission() === "default") {
+      void requestNotificationPermission().then((perm) => {
+        setNotificationPermission(perm);
+      });
+    }
     setGlobalBusy(true);
     try {
       const safeMinutes = Math.min(180, Math.max(1, Math.round(customMinutes || 25)));
@@ -1288,6 +1338,7 @@ export function SilkboundApp() {
                 });
               }}
               onToggleNotifications={() => void handleToggleNotifications()}
+              onTestNotification={() => void handleTestNotification()}
               onStart={handleStartPomodoro}
               onComplete={handleCompletePomodoro}
               onCancel={handleCancelPomodoro}

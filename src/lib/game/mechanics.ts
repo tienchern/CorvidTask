@@ -256,6 +256,22 @@ function addOrExtendBuff(
   ];
 }
 
+export function computeBasePomodoroRewards(durationMinutes: number): {
+  xp: number;
+  rosaries: number;
+  silk: number;
+  bossDamage: number;
+} {
+  const safeMinutes = Math.max(1, Math.round(durationMinutes));
+  const ratio = safeMinutes / 25;
+  return {
+    xp: Math.max(1, Math.round(30 * ratio)),
+    rosaries: Math.max(1, Math.round(20 * ratio)),
+    silk: Math.max(1, Math.round(20 * ratio)),
+    bossDamage: Math.max(1, Math.round(safeMinutes * 1.6)),
+  };
+}
+
 export function previewPomodoroYield(
   state: { inventory: PlayerInventory },
   params: {
@@ -282,15 +298,11 @@ export function previewPomodoroYield(
     };
   }
 
-  const ratio = Math.max(0.2, params.durationMinutes / 25);
-  const baseXp = Math.max(8, Math.round(30 * ratio));
-  const baseRosaries = Math.max(5, Math.round(20 * ratio));
-  const baseSilk = Math.max(6, Math.round(20 * ratio));
-
-  const boosted = consumeBoostBuffs(state.inventory.buffs, baseXp, baseRosaries);
+  const base = computeBasePomodoroRewards(params.durationMinutes);
+  const boosted = consumeBoostBuffs(state.inventory.buffs, base.xp, base.rosaries);
   let xp = boosted.xp;
   let rosaries = boosted.rosaries;
-  let silk = baseSilk;
+  let silk = base.silk;
   let bossDamage = 0;
   let willBreakBossCycle = false;
 
@@ -301,7 +313,7 @@ export function previewPomodoroYield(
   ) {
     const qData = normalizeQuestGameData("boss", params.boundQuest.game_data);
     if (typeof qData.boss_hp === "number") {
-      bossDamage = Math.max(15, Math.round(params.durationMinutes * 1.6));
+      bossDamage = base.bossDamage;
       if (qData.boss_hp - bossDamage <= 0) {
         willBreakBossCycle = true;
         xp += 40;
@@ -567,16 +579,12 @@ export function applyPomodoroCompletion(
     };
   }
 
-  const ratio = Math.max(0.2, params.durationMinutes / 25);
-  const baseXp = Math.max(8, Math.round(30 * ratio));
-  const baseRosaries = Math.max(5, Math.round(20 * ratio));
-  const baseSilk = Math.max(6, Math.round(20 * ratio));
-
-  const boosted = consumeBoostBuffs(state.inventory.buffs, baseXp, baseRosaries);
+  const base = computeBasePomodoroRewards(params.durationMinutes);
+  const boosted = consumeBoostBuffs(state.inventory.buffs, base.xp, base.rosaries);
 
   let nextStats = updateStreakForActivity(state.stats, params.nowIso);
   nextStats.rosaries += boosted.rosaries;
-  nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + baseSilk);
+  nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + base.silk);
   nextStats.pomodoros_completed += 1;
   nextStats.focus_minutes_total += params.durationMinutes;
 
@@ -584,7 +592,7 @@ export function applyPomodoroCompletion(
 
   let totalXpEarned = boosted.xp;
   let totalRosariesEarned = boosted.rosaries;
-  let totalSilkEarned = baseSilk;
+  let totalSilkEarned = base.silk;
 
   let bossDamage = 0;
   let nextQuestGameData: QuestGameData | null = null;
@@ -600,7 +608,7 @@ export function applyPomodoroCompletion(
       (qData.pomodoro_minutes_logged ?? 0) + params.durationMinutes;
 
     if (params.boundQuest.quest_type === "boss" && typeof qData.boss_hp === "number") {
-      bossDamage = Math.max(15, Math.round(params.durationMinutes * 1.6));
+      bossDamage = base.bossDamage;
       const remainingHp = qData.boss_hp - bossDamage;
       if (remainingHp <= 0) {
         bossCycleBroken = true;

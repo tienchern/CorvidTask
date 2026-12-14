@@ -47,6 +47,7 @@ interface LoomPomodoroTabProps {
   onChangeBoundQuest: (questId: string) => void;
   onToggleSound: () => void;
   onToggleNotifications: () => void;
+  onTestNotification: () => void;
   onStart: () => void;
   onComplete: () => void;
   onCancel: () => void;
@@ -77,6 +78,7 @@ export function LoomPomodoroTab({
   onChangeBoundQuest,
   onToggleSound,
   onToggleNotifications,
+  onTestNotification,
   onStart,
   onComplete,
   onCancel,
@@ -188,6 +190,17 @@ export function LoomPomodoroTab({
                   Alerts Off
                 </>
               )}
+            </button>
+          )}
+
+          {notificationPermission === "granted" && notificationsEnabled && (
+            <button
+              type="button"
+              onClick={onTestNotification}
+              className="rounded border border-[#dcd0b8]/20 bg-[#11131a] px-2.5 py-1.5 text-xs text-[#9e9687] transition hover:border-[#d9a648]/45 hover:text-[#f2cb79]"
+              title="Send a test alert right now"
+            >
+              Test Alert
             </button>
           )}
 

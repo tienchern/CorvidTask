@@ -358,4 +358,34 @@ describe("Game Mechanics Engine", () => {
     expect(rend.nextQuestGameData?.boss_hp).toBe(100);
     expect(rend.nextQuestGameData?.boss_cycles_completed).toBe(1);
   });
+
+  it("scales Loom focus rewards linearly down to 1 minute without flat floors", () => {
+    const base = hydratePlayerState(null);
+    const boss = makeQuest({
+      quest_type: "boss",
+      game_data: normalizeQuestGameData("boss", { boss_hp: 100, boss_max_hp: 100 }),
+    });
+
+    const p1 = previewPomodoroYield(
+      { inventory: base.inventory },
+      { mode: "focus", durationMinutes: 1, boundQuest: boss }
+    );
+    const p3 = previewPomodoroYield(
+      { inventory: base.inventory },
+      { mode: "focus", durationMinutes: 3, boundQuest: boss }
+    );
+    const p5 = previewPomodoroYield(
+      { inventory: base.inventory },
+      { mode: "focus", durationMinutes: 5, boundQuest: boss }
+    );
+    const p25 = previewPomodoroYield(
+      { inventory: base.inventory },
+      { mode: "focus", durationMinutes: 25, boundQuest: boss }
+    );
+
+    expect(p1).toMatchObject({ xp: 1, rosaries: 1, silk: 1, bossDamage: 2 });
+    expect(p3).toMatchObject({ xp: 4, rosaries: 2, silk: 2, bossDamage: 5 });
+    expect(p5).toMatchObject({ xp: 6, rosaries: 4, silk: 4, bossDamage: 8 });
+    expect(p25).toMatchObject({ xp: 30, rosaries: 20, silk: 20, bossDamage: 40 });
+  });
 });
