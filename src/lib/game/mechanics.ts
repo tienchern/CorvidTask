@@ -1,0 +1,691 @@
+import {
+  DEFAULT_PLAYER_CONFIG,
+  DEFAULT_PLAYER_INVENTORY,
+  DEFAULT_PLAYER_STATS,
+} from "@/lib/game/defaults";
+import type {
+  ActiveBuff,
+  InventoryEntry,
+  PlayerConfig,
+  PlayerInventory,
+  PlayerStateRecord,
+  PlayerStats,
+  QuestGameData,
+  QuestRecord,
+  QuestType,
+  RewardCatalogItem,
+} from "@/lib/types";
+
+export function xpRequiredForLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return Math.round(100 * Math.pow(1.22, safeLevel - 1));
+}
+
+export function getRankTitle(level: number): string {
+  if (level >= 15) return "Sovereign of Pharloom";
+  if (level >= 10) return "Citadel Ascendant";
+  if (level >= 6) return "Needleweaver";
+  if (level >= 3) return "Bellhart Wayfarer";
+  return "Mossbound Pilgrim";
+}
+
+export function hydratePlayerState(raw: Partial<PlayerStateRecord> | null | undefined): {
+  stats: PlayerStats;
+  inventory: PlayerInventory;
+  config: PlayerConfig;
+} {
+  const stats: PlayerStats = {
+    ...DEFAULT_PLAYER_STATS,
+    ...(raw?.stats ?? {}),
+  };
+  stats.xp_to_next = stats.xp_to_next || xpRequiredForLevel(stats.level);
+  stats.rank_title = getRankTitle(stats.level);
+
+  const inventory: PlayerInventory = {
+    ...DEFAULT_PLAYER_INVENTORY,
+    ...(raw?.inventory ?? {}),
+    items: Array.isArray(raw?.inventory?.items) ? [...raw.inventory.items] : [],
+    buffs: Array.isArray(raw?.inventory?.buffs) ? [...raw.inventory.buffs] : [],
+  };
+
+  const config: PlayerConfig = {
+    ...DEFAULT_PLAYER_CONFIG,
+    ...(raw?.config ?? {}),
+    rewards_catalog:
+      Array.isArray(raw?.config?.rewards_catalog) && raw.config.rewards_catalog.length > 0
+        ? [...raw.config.rewards_catalog]
+        : [...DEFAULT_PLAYER_CONFIG.rewards_catalog],
+  };
+
+  return { stats, inventory, config };
+}
+
+export function normalizeQuestGameData(
+  questType: QuestType,
+  gameData?: QuestGameData | null
+): QuestGameData {
+  const next: QuestGameData = { ...(gameData ?? {}) };
+  const defaultDiff =
+    questType === "boss"
+      ? 4
+      : questType === "main"
+        ? 3
+        : questType === "daily"
+          ? 1
+          : 2;
+
+  const difficulty = Math.min(
+    5,
+    Math.max(1, Number(next.difficulty ?? defaultDiff) || defaultDiff)
+  );
+  next.difficulty = difficulty;
+
+  if (questType === "boss") {
+    const defaultMaxHp = 50 + difficulty * 50;
+    const maxHp = Math.max(50, Number(next.boss_max_hp ?? defaultMaxHp) || defaultMaxHp);
+    next.boss_max_hp = maxHp;
+    if (next.boss_hp === undefined || next.boss_hp === null) {
+      next.boss_hp = maxHp;
+    } else {
+      next.boss_hp = Math.max(0, Math.min(maxHp, Number(next.boss_hp)));
+    }
+  }
+
+  return next;
+}
+
+export function computeQuestRewards(quest: {
+  quest_type: QuestType;
+  game_data?: QuestGameData | null;
+}): { xp: number; rosaries: number; silk: number } {
+  const data = quest.game_data ?? {};
+  const diff = Math.min(5, Math.max(1, Number(data.difficulty ?? 2) || 2));
+  const multiplier = 0.75 + 0.25 * diff;
+
+  const baseByType: Record<string, { xp: number; rosaries: number; silk: number }> = {
+    daily: { xp: 25, rosaries: 15, silk: 12 },
+    side: { xp: 45, rosaries: 25, silk: 15 },
+    main: { xp: 90, rosaries: 55, silk: 25 },
+    boss: { xp: 180, rosaries: 120, silk: 40 },
+  };
+
+  const base = baseByType[quest.quest_type] ?? baseByType.side;
+  return {
+    xp:
+      typeof data.xp_reward === "number" && data.xp_reward >= 0
+        ? Math.round(data.xp_reward)
+        : Math.round(base.xp * multiplier),
+    rosaries:
+      typeof data.rosary_reward === "number" && data.rosary_reward >= 0
+        ? Math.round(data.rosary_reward)
+        : Math.round(base.rosaries * multiplier),
+    silk:
+      typeof data.silk_reward === "number" && data.silk_reward >= 0
+        ? Math.round(data.silk_reward)
+        : Math.round(base.silk * multiplier),
+  };
+}
+
+function consumeBoostBuffs(
+  buffs: ActiveBuff[],
+  baseXp: number,
+  baseRosaries: number
+): { xp: number; rosaries: number; nextBuffs: ActiveBuff[]; appliedBuffs: string[] } {
+  let xp = baseXp;
+  let rosaries = baseRosaries;
+  const appliedBuffs: string[] = [];
+  const nextBuffs: ActiveBuff[] = [];
+
+  for (const buff of buffs) {
+    if (buff.type === "xp_boost" && buff.remaining_uses > 0) {
+      const mult = buff.multiplier ?? 1.4;
+      xp = Math.round(xp * mult);
+      appliedBuffs.push(buff.label);
+      if (buff.remaining_uses - 1 > 0) {
+        nextBuffs.push({ ...buff, remaining_uses: buff.remaining_uses - 1 });
+      }
+      continue;
+    }
+    if (buff.type === "rosary_boost" && buff.remaining_uses > 0) {
+      const mult = buff.multiplier ?? 1.35;
+      rosaries = Math.round(rosaries * mult);
+      appliedBuffs.push(buff.label);
+      if (buff.remaining_uses - 1 > 0) {
+        nextBuffs.push({ ...buff, remaining_uses: buff.remaining_uses - 1 });
+      }
+      continue;
+    }
+    nextBuffs.push(buff);
+  }
+
+  return { xp, rosaries, nextBuffs, appliedBuffs };
+}
+
+function applyXpAndLevelUps(stats: PlayerStats, gainedXp: number): {
+  nextStats: PlayerStats;
+  leveledUp: boolean;
+  levelsGained: number;
+} {
+  const next: PlayerStats = { ...stats };
+  next.xp += gainedXp;
+  let levelsGained = 0;
+
+  while (next.xp >= next.xp_to_next) {
+    next.xp -= next.xp_to_next;
+    next.level += 1;
+    levelsGained += 1;
+    next.xp_to_next = xpRequiredForLevel(next.level);
+    next.max_hp = Math.min(12, next.max_hp + 1);
+    next.hp = next.max_hp;
+    next.silk = next.max_silk;
+    next.rank_title = getRankTitle(next.level);
+  }
+
+  return {
+    nextStats: next,
+    leveledUp: levelsGained > 0,
+    levelsGained,
+  };
+}
+
+function toUtcDateKey(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+function isPreviousUtcDay(prevDate: string | null | undefined, currentDate: string): boolean {
+  if (!prevDate) return false;
+  const prevMs = Date.parse(`${prevDate}T00:00:00.000Z`);
+  const curMs = Date.parse(`${currentDate}T00:00:00.000Z`);
+  return Math.round((curMs - prevMs) / 86_400_000) === 1;
+}
+
+function updateStreakForActivity(stats: PlayerStats, nowIso: string): PlayerStats {
+  const today = toUtcDateKey(nowIso);
+  const next = { ...stats };
+  if (next.last_active_date === today) {
+    return next;
+  }
+  if (isPreviousUtcDay(next.last_active_date, today) || !next.last_active_date) {
+    next.streak_days = (next.streak_days || 0) + 1;
+  } else {
+    next.streak_days = 1;
+  }
+  next.best_streak_days = Math.max(next.best_streak_days || 0, next.streak_days);
+  next.last_active_date = today;
+  return next;
+}
+
+function applyHpDamage(
+  stats: PlayerStats,
+  inventory: PlayerInventory,
+  damage: number
+): {
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  shielded: boolean;
+  shellFractured: boolean;
+  rosariesLost: number;
+} {
+  if (damage <= 0) {
+    return {
+      nextStats: stats,
+      nextInventory: inventory,
+      shielded: false,
+      shellFractured: false,
+      rosariesLost: 0,
+    };
+  }
+
+  const shieldIdx = inventory.buffs.findIndex(
+    (b) => b.type === "streak_shield" && b.remaining_uses > 0
+  );
+  if (shieldIdx !== -1) {
+    const nextBuffs = inventory.buffs
+      .map((b, i) =>
+        i === shieldIdx ? { ...b, remaining_uses: b.remaining_uses - 1 } : b
+      )
+      .filter((b) => b.remaining_uses > 0);
+    return {
+      nextStats: stats,
+      nextInventory: { ...inventory, buffs: nextBuffs },
+      shielded: true,
+      shellFractured: false,
+      rosariesLost: 0,
+    };
+  }
+
+  const next = { ...stats };
+  next.hp = next.hp - damage;
+  if (next.hp <= 0) {
+    const rosariesLost = Math.floor(next.rosaries * 0.15);
+    next.rosaries = Math.max(0, next.rosaries - rosariesLost);
+    next.hp = Math.max(2, Math.floor(next.max_hp / 2));
+    return {
+      nextStats: next,
+      nextInventory: inventory,
+      shielded: false,
+      shellFractured: true,
+      rosariesLost,
+    };
+  }
+
+  return {
+    nextStats: next,
+    nextInventory: inventory,
+    shielded: false,
+    shellFractured: false,
+    rosariesLost: 0,
+  };
+}
+
+export function applyQuestCompletion(
+  state: { stats: PlayerStats; inventory: PlayerInventory },
+  quest: Pick<QuestRecord, "quest_type" | "game_data">,
+  nowIso: string
+): {
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  rewards: { xp: number; rosaries: number; silk: number; appliedBuffs: string[] };
+  leveledUp: boolean;
+  levelsGained: number;
+} {
+  const base = computeQuestRewards(quest);
+  const boosted = consumeBoostBuffs(state.inventory.buffs, base.xp, base.rosaries);
+
+  let nextStats = updateStreakForActivity(state.stats, nowIso);
+  nextStats.rosaries += boosted.rosaries;
+  nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + base.silk);
+  nextStats.quests_completed += 1;
+  if (quest.quest_type === "boss") {
+    nextStats.bosses_vanquished += 1;
+    nextStats.hp = Math.min(nextStats.max_hp, nextStats.hp + 1);
+  }
+
+  const lvl = applyXpAndLevelUps(nextStats, boosted.xp);
+  nextStats = lvl.nextStats;
+
+  return {
+    nextStats,
+    nextInventory: {
+      ...state.inventory,
+      buffs: boosted.nextBuffs,
+    },
+    rewards: {
+      xp: boosted.xp,
+      rosaries: boosted.rosaries,
+      silk: base.silk,
+      appliedBuffs: boosted.appliedBuffs,
+    },
+    leveledUp: lvl.leveledUp,
+    levelsGained: lvl.levelsGained,
+  };
+}
+
+export function applyQuestFailure(
+  state: { stats: PlayerStats; inventory: PlayerInventory },
+  quest: Pick<QuestRecord, "quest_type">
+): {
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  damage: number;
+  shielded: boolean;
+  shellFractured: boolean;
+  rosariesLost: number;
+} {
+  const damage = quest.quest_type === "main" || quest.quest_type === "boss" ? 2 : 1;
+  const dmgResult = applyHpDamage(state.stats, state.inventory, damage);
+  return {
+    ...dmgResult,
+    damage: dmgResult.shielded ? 0 : damage,
+  };
+}
+
+export function applyPomodoroCompletion(
+  state: { stats: PlayerStats; inventory: PlayerInventory },
+  params: {
+    mode: "focus" | "short_break" | "long_break";
+    durationMinutes: number;
+    boundQuest?: QuestRecord | null;
+    nowIso: string;
+  }
+): {
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  rewards: { xp: number; rosaries: number; silk: number; hpHealed: number; appliedBuffs: string[] };
+  leveledUp: boolean;
+  bossDamage: number;
+  nextQuestGameData: QuestGameData | null;
+  bossDefeated: boolean;
+} {
+  if (params.mode !== "focus") {
+    const nextStats = { ...state.stats };
+    let hpHealed = 0;
+    if (params.mode === "long_break" && nextStats.hp < nextStats.max_hp) {
+      nextStats.hp += 1;
+      hpHealed = 1;
+    }
+    const silkGain = 5;
+    nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + silkGain);
+    return {
+      nextStats,
+      nextInventory: state.inventory,
+      rewards: { xp: 0, rosaries: 0, silk: silkGain, hpHealed, appliedBuffs: [] },
+      leveledUp: false,
+      bossDamage: 0,
+      nextQuestGameData: null,
+      bossDefeated: false,
+    };
+  }
+
+  const ratio = Math.max(0.2, params.durationMinutes / 25);
+  const baseXp = Math.max(8, Math.round(30 * ratio));
+  const baseRosaries = Math.max(5, Math.round(20 * ratio));
+  const baseSilk = Math.max(6, Math.round(20 * ratio));
+
+  const boosted = consumeBoostBuffs(state.inventory.buffs, baseXp, baseRosaries);
+
+  let nextStats = updateStreakForActivity(state.stats, params.nowIso);
+  nextStats.rosaries += boosted.rosaries;
+  nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + baseSilk);
+  nextStats.pomodoros_completed += 1;
+  nextStats.focus_minutes_total += params.durationMinutes;
+
+  let hpHealed = 0;
+  if (params.durationMinutes >= 20 && nextStats.hp < nextStats.max_hp) {
+    nextStats.hp += 1;
+    hpHealed = 1;
+  }
+
+  const lvl = applyXpAndLevelUps(nextStats, boosted.xp);
+  nextStats = lvl.nextStats;
+
+  let bossDamage = 0;
+  let nextQuestGameData: QuestGameData | null = null;
+  let bossDefeated = false;
+
+  if (params.boundQuest && params.boundQuest.status === "active") {
+    const qData = normalizeQuestGameData(
+      params.boundQuest.quest_type,
+      params.boundQuest.game_data
+    );
+    qData.pomodoro_sessions_completed = (qData.pomodoro_sessions_completed ?? 0) + 1;
+    qData.pomodoro_minutes_logged =
+      (qData.pomodoro_minutes_logged ?? 0) + params.durationMinutes;
+
+    if (params.boundQuest.quest_type === "boss" && typeof qData.boss_hp === "number") {
+      bossDamage = Math.max(15, Math.round(params.durationMinutes * 1.6));
+      qData.boss_hp = Math.max(0, qData.boss_hp - bossDamage);
+      if (qData.boss_hp === 0) {
+        bossDefeated = true;
+      }
+    }
+    nextQuestGameData = qData;
+  }
+
+  return {
+    nextStats,
+    nextInventory: {
+      ...state.inventory,
+      buffs: boosted.nextBuffs,
+    },
+    rewards: {
+      xp: boosted.xp,
+      rosaries: boosted.rosaries,
+      silk: baseSilk,
+      hpHealed,
+      appliedBuffs: boosted.appliedBuffs,
+    },
+    leveledUp: lvl.leveledUp,
+    bossDamage,
+    nextQuestGameData,
+    bossDefeated,
+  };
+}
+
+export function redeemRewardFromCatalog(
+  state: { stats: PlayerStats; inventory: PlayerInventory; config: PlayerConfig },
+  rewardId: string,
+  nowIso: string
+): {
+  ok: true;
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  reward: RewardCatalogItem;
+  entry: InventoryEntry;
+} | { ok: false; error: string } {
+  const reward = state.config.rewards_catalog.find((r) => r.id === rewardId);
+  if (!reward) {
+    return { ok: false, error: "Reward not found in catalog." };
+  }
+  if (state.stats.rosaries < reward.cost_rosaries) {
+    return {
+      ok: false,
+      error: `Insufficient Rosaries (${state.stats.rosaries}/${reward.cost_rosaries}).`,
+    };
+  }
+
+  const nextStats: PlayerStats = {
+    ...state.stats,
+    rosaries: state.stats.rosaries - reward.cost_rosaries,
+  };
+
+  const items = [...state.inventory.items];
+  const existingIdx = items.findIndex((i) => i.reward_id === reward.id);
+  let entry: InventoryEntry;
+  if (existingIdx !== -1) {
+    entry = {
+      ...items[existingIdx],
+      quantity: items[existingIdx].quantity + 1,
+      acquired_at: nowIso,
+    };
+    items[existingIdx] = entry;
+  } else {
+    entry = {
+      id: `${reward.id}-${Date.now()}`,
+      reward_id: reward.id,
+      title: reward.title,
+      description: reward.description,
+      category: reward.category,
+      quantity: 1,
+      acquired_at: nowIso,
+      effect: reward.effect,
+    };
+    items.unshift(entry);
+  }
+
+  return {
+    ok: true,
+    nextStats,
+    nextInventory: {
+      ...state.inventory,
+      items,
+    },
+    reward,
+    entry,
+  };
+}
+
+export function consumeInventoryEntry(
+  state: { stats: PlayerStats; inventory: PlayerInventory },
+  entryId: string
+): {
+  ok: true;
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  usedItem: InventoryEntry;
+  effectSummary: string;
+} | { ok: false; error: string } {
+  const idx = state.inventory.items.findIndex((i) => i.id === entryId);
+  if (idx === -1) {
+    return { ok: false, error: "Inventory item not found." };
+  }
+  const item = state.inventory.items[idx];
+  const nextItems = state.inventory.items
+    .map((entry, i) =>
+      i === idx ? { ...entry, quantity: entry.quantity - 1 } : entry
+    )
+    .filter((entry) => entry.quantity > 0);
+
+  const nextStats = { ...state.stats };
+  const nextBuffs = [...state.inventory.buffs];
+  let effectSummary = `Claimed ${item.title}.`;
+
+  const eff = item.effect;
+  if (eff?.type === "heal_full") {
+    nextStats.hp = nextStats.max_hp;
+    effectSummary = `Restored Shell Masks to full (${nextStats.hp}/${nextStats.max_hp}).`;
+  } else if (eff?.type === "streak_shield") {
+    nextBuffs.push({
+      id: `buff-${Date.now()}`,
+      type: "streak_shield",
+      label: item.title,
+      remaining_uses: eff.value ?? 1,
+    });
+    effectSummary = "Fractured Mask equipped: next overdue penalty or streak break will be absorbed.";
+  } else if (eff?.type === "rosary_boost") {
+    nextBuffs.push({
+      id: `buff-${Date.now()}`,
+      type: "rosary_boost",
+      label: item.title,
+      remaining_uses: eff.value ?? 3,
+      multiplier: 1.35,
+    });
+    effectSummary = "Magnetite Brooch equipped: +35% Rosaries for next 3 completions.";
+  } else if (eff?.type === "xp_boost") {
+    nextBuffs.push({
+      id: `buff-${Date.now()}`,
+      type: "xp_boost",
+      label: item.title,
+      remaining_uses: eff.value ?? 3,
+      multiplier: 1.4,
+    });
+    effectSummary = "Gilded Silk Spool equipped: +40% XP for next 3 completions.";
+  }
+
+  return {
+    ok: true,
+    nextStats,
+    nextInventory: {
+      ...state.inventory,
+      items: nextItems,
+      buffs: nextBuffs,
+    },
+    usedItem: item,
+    effectSummary,
+  };
+}
+
+export function applyEngineTick(
+  state: { stats: PlayerStats; inventory: PlayerInventory; config: PlayerConfig },
+  quests: QuestRecord[],
+  nowIso: string
+): {
+  nextStats: PlayerStats;
+  nextInventory: PlayerInventory;
+  overdueQuestUpdates: Array<{ id: string; game_data: QuestGameData }>;
+  dailyQuestResets: string[];
+  summary: {
+    overdue_penalized: number;
+    shielded_penalties: number;
+    dailies_reset: number;
+    streak_broken: boolean;
+    hp_delta: number;
+  };
+} {
+  let nextStats = { ...state.stats };
+  let nextInventory = {
+    ...state.inventory,
+    buffs: [...state.inventory.buffs],
+    items: [...state.inventory.items],
+  };
+
+  const startHp = nextStats.hp;
+  const nowMs = Date.parse(nowIso);
+  const today = toUtcDateKey(nowIso);
+
+  let overduePenalized = 0;
+  let shieldedPenalties = 0;
+  let streakBroken = false;
+  const overdueQuestUpdates: Array<{ id: string; game_data: QuestGameData }> = [];
+  const dailyQuestResets: string[] = [];
+
+  // 1. Check daily reset & streak continuity
+  if (nextStats.last_daily_reset_date !== today) {
+    if (
+      nextStats.last_active_date &&
+      nextStats.last_active_date !== today &&
+      !isPreviousUtcDay(nextStats.last_active_date, today) &&
+      nextStats.streak_days > 0
+    ) {
+      const shieldIdx = nextInventory.buffs.findIndex(
+        (b) => b.type === "streak_shield" && b.remaining_uses > 0
+      );
+      if (shieldIdx !== -1) {
+        nextInventory.buffs = nextInventory.buffs
+          .map((b, i) =>
+            i === shieldIdx ? { ...b, remaining_uses: b.remaining_uses - 1 } : b
+          )
+          .filter((b) => b.remaining_uses > 0);
+        shieldedPenalties += 1;
+      } else {
+        nextStats.streak_days = 0;
+        streakBroken = true;
+      }
+    }
+
+    for (const q of quests) {
+      if (
+        q.source === "native" &&
+        q.quest_type === "daily" &&
+        q.status === "completed" &&
+        (!q.completed_at || toUtcDateKey(q.completed_at) < today)
+      ) {
+        dailyQuestResets.push(q.id);
+      }
+    }
+
+    nextStats.last_daily_reset_date = today;
+  }
+
+  // 2. Check newly overdue active quests (idempotent via game_data.overdue_penalized_at)
+  const penalty = Math.max(0, state.config.overdue_hp_penalty ?? 1);
+  for (const q of quests) {
+    if (q.status !== "active" || !q.due_at) continue;
+    const dueMs = Date.parse(q.due_at);
+    if (Number.isNaN(dueMs) || dueMs >= nowMs) continue;
+    if (q.game_data?.overdue_penalized_at) continue;
+
+    const dmg = applyHpDamage(nextStats, nextInventory, penalty);
+    nextStats = dmg.nextStats;
+    nextInventory = dmg.nextInventory;
+    if (dmg.shielded) {
+      shieldedPenalties += 1;
+    } else if (penalty > 0) {
+      overduePenalized += 1;
+    }
+
+    overdueQuestUpdates.push({
+      id: q.id,
+      game_data: {
+        ...q.game_data,
+        overdue_penalized_at: nowIso,
+      },
+    });
+  }
+
+  nextStats.last_tick_at = nowIso;
+
+  return {
+    nextStats,
+    nextInventory,
+    overdueQuestUpdates,
+    dailyQuestResets,
+    summary: {
+      overdue_penalized: overduePenalized,
+      shielded_penalties: shieldedPenalties,
+      dailies_reset: dailyQuestResets.length,
+      streak_broken: streakBroken,
+      hp_delta: nextStats.hp - startHp,
+    },
+  };
+}

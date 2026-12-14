@@ -1,0 +1,870 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Database,
+  Flame,
+  LogOut,
+  ScrollText,
+  Sparkles,
+  Store,
+  Timer,
+} from "lucide-react";
+import { AuthGate } from "@/components/AuthGate";
+import { ChronicleSyncTab } from "@/components/ChronicleSyncTab";
+import { LoomPomodoroTab } from "@/components/LoomPomodoroTab";
+import { QuestModal } from "@/components/QuestModal";
+import { ShrineRewardsTab } from "@/components/ShrineRewardsTab";
+import { RosaryIcon, ShellMasks } from "@/components/SilksongOrnaments";
+import { WishboardTab } from "@/components/WishboardTab";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import type {
+  EventLogRecord,
+  NotionSourceRecord,
+  PlayerStateRecord,
+  QuestRecord,
+  QuestType,
+} from "@/lib/types";
+
+type NavTab = "wishboard" | "loom" | "shrine" | "chronicle";
+
+interface ToastMessage {
+  id: number;
+  title: string;
+  detail?: string;
+  tone?: "crimson" | "gold" | "cyan" | "moss";
+}
+
+function playBellChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.14;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.9);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.95);
+    });
+  } catch {
+    // Ignore autoplay restrictions
+  }
+}
+
+async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options?.headers ?? {}),
+    },
+  });
+  const json = await res.json();
+  if (!res.ok || !json.ok) {
+    const err = new Error(json.error ?? `Request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
+  }
+  return json.data as T;
+}
+
+export function SilkboundApp() {
+  const [tab, setTab] = useState<NavTab>("wishboard");
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [devBypass, setDevBypass] = useState(false);
+
+  const [playerState, setPlayerState] = useState<PlayerStateRecord | null>(null);
+  const [quests, setQuests] = useState<QuestRecord[]>([]);
+  const [sources, setSources] = useState<NotionSourceRecord[]>([]);
+  const [events, setEvents] = useState<EventLogRecord[]>([]);
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [globalBusy, setGlobalBusy] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingQuest, setEditingQuest] = useState<QuestRecord | null>(null);
+
+  // Pomodoro state
+  const [pomoMode, setPomoMode] = useState<"focus" | "short_break" | "long_break">(
+    "focus"
+  );
+  const [customMinutes, setCustomMinutes] = useState(25);
+  const [boundQuestId, setBoundQuestId] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const autoCompletedRef = useRef<string | null>(null);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const pushToast = useCallback(
+    (title: string, detail?: string, tone: ToastMessage["tone"] = "cyan") => {
+      const id = Date.now() + Math.floor(Math.random() * 1000);
+      setToasts((prev) => [...prev.slice(-3), { id, title, detail, tone }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  const loadBootstrap = useCallback(async () => {
+    try {
+      const data = await apiFetch<{
+        user: { id: string; email: string | null; devBypass: boolean };
+        playerState: PlayerStateRecord;
+        quests: QuestRecord[];
+        sources: NotionSourceRecord[];
+        events: EventLogRecord[];
+      }>("/api/ui/bootstrap");
+
+      setAuthError(null);
+      setUserEmail(data.user.email);
+      setDevBypass(data.user.devBypass);
+      setPlayerState(data.playerState);
+      setQuests(data.quests);
+      setSources(data.sources);
+      setEvents(data.events);
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 401) {
+        setAuthError(err instanceof Error ? err.message : "Authentication required.");
+      } else {
+        pushToast(
+          "Sanctuary Load Warning",
+          err instanceof Error ? err.message : "Could not load state",
+          "crimson"
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [pushToast]);
+
+  useEffect(() => {
+    void loadBootstrap();
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, [loadBootstrap]);
+
+  const activePomodoro = playerState?.config.active_pomodoro ?? null;
+
+  const handleCompletePomodoro = useCallback(async () => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        boundQuest: QuestRecord | null;
+        rewards: {
+          xp: number;
+          rosaries: number;
+          silk: number;
+          hpHealed: number;
+        };
+        bossDamage: number;
+        bossDefeated: boolean;
+        leveledUp: boolean;
+      }>("/api/ui/pomodoro/complete", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+
+      if (soundEnabled) playBellChime();
+      setPlayerState(res.playerState);
+      const parts = [`+${res.rewards.xp} XP`, `+${res.rewards.rosaries} Rosaries`];
+      if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} Mask`);
+      if (res.bossDamage > 0) parts.push(`-${res.bossDamage} Boss HP`);
+
+      pushToast(
+        res.bossDefeated
+          ? "Apex Trial Vanquished!"
+          : res.leveledUp
+            ? `Ascended to Level ${res.playerState.stats.level}!`
+            : "Silk Weave Completed",
+        parts.join(" • "),
+        res.bossDefeated || res.leveledUp ? "gold" : "cyan"
+      );
+
+      await loadBootstrap();
+    } catch (err) {
+      pushToast(
+        "Pomodoro Claim Failed",
+        err instanceof Error ? err.message : "Error",
+        "crimson"
+      );
+    } finally {
+      setGlobalBusy(false);
+    }
+  }, [soundEnabled, pushToast, loadBootstrap]);
+
+  // Countdown tick for active server-authoritative Pomodoro
+  useEffect(() => {
+    if (!activePomodoro) {
+      setRemainingSeconds(0);
+      autoCompletedRef.current = null;
+      return;
+    }
+
+    const computeRemaining = () => {
+      const endMs = Date.parse(activePomodoro.ends_at);
+      return Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
+    };
+
+    setRemainingSeconds(computeRemaining());
+    const interval = setInterval(() => {
+      const rem = computeRemaining();
+      setRemainingSeconds(rem);
+      if (rem === 0 && autoCompletedRef.current !== activePomodoro.id) {
+        autoCompletedRef.current = activePomodoro.id;
+        void handleCompletePomodoro();
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [activePomodoro, handleCompletePomodoro]);
+
+  const activeQuests = useMemo(
+    () => quests.filter((q) => q.status === "active"),
+    [quests]
+  );
+
+  const handleSaveQuest = async (payload: {
+    id?: string;
+    title: string;
+    description: string | null;
+    quest_type: QuestType;
+    due_at: string | null;
+    tags: string[];
+    difficulty: number;
+    push_to_notion_source_id?: string | null;
+  }) => {
+    if (payload.id) {
+      await apiFetch(`/api/ui/quests/${payload.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: payload.title,
+          description: payload.description,
+          quest_type: payload.quest_type,
+          due_at: payload.due_at,
+          tags: payload.tags,
+          game_data: { difficulty: payload.difficulty },
+        }),
+      });
+      pushToast("Wish Amended", payload.title, "cyan");
+    } else {
+      await apiFetch("/api/ui/quests", {
+        method: "POST",
+        body: JSON.stringify({
+          title: payload.title,
+          description: payload.description,
+          quest_type: payload.quest_type,
+          due_at: payload.due_at,
+          tags: payload.tags,
+          game_data: { difficulty: payload.difficulty },
+          push_to_notion_source_id: payload.push_to_notion_source_id ?? null,
+        }),
+      });
+      pushToast("Wish Inscribed", payload.title, "gold");
+    }
+    await loadBootstrap();
+  };
+
+  const handleCompleteQuest = async (questId: string) => {
+    setBusyId(questId);
+    try {
+      const res = await apiFetch<{
+        quest: QuestRecord;
+        playerState: PlayerStateRecord;
+        alreadyCompleted: boolean;
+        rewards?: { xp: number; rosaries: number; silk: number };
+        leveledUp?: boolean;
+      }>(`/api/ui/quests/${questId}/complete`, { method: "POST" });
+
+      setPlayerState(res.playerState);
+      if (!res.alreadyCompleted && res.rewards) {
+        pushToast(
+          res.leveledUp
+            ? `Level ${res.playerState.stats.level} Reached!`
+            : `Fulfilled: ${res.quest.title}`,
+          `+${res.rewards.xp} XP • +${res.rewards.rosaries} Rosaries`,
+          res.leveledUp ? "gold" : "moss"
+        );
+      }
+      await loadBootstrap();
+    } catch (err) {
+      pushToast(
+        "Completion Failed",
+        err instanceof Error ? err.message : "Error",
+        "crimson"
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleFailQuest = async (questId: string) => {
+    setBusyId(questId);
+    try {
+      const res = await apiFetch<{
+        quest: QuestRecord;
+        playerState: PlayerStateRecord;
+        damage: number;
+        shielded: boolean;
+        shellFractured: boolean;
+      }>(`/api/ui/quests/${questId}/fail`, { method: "POST" });
+      setPlayerState(res.playerState);
+      pushToast(
+        res.shielded
+          ? "Fractured Mask Absorbed Damage"
+          : res.shellFractured
+            ? "Shell Fractured!"
+            : "Wish Forsaken",
+        res.shielded
+          ? "Relic protected your Shell Masks."
+          : `Lost ${res.damage} Shell Mask(s).`,
+        "crimson"
+      );
+      await loadBootstrap();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReopenQuest = async (questId: string) => {
+    setBusyId(questId);
+    try {
+      await apiFetch(`/api/ui/quests/${questId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "active" }),
+      });
+      pushToast("Wish Reopened", "Returned to the active Wishboard.", "cyan");
+      await loadBootstrap();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleBindPomodoro = (quest: QuestRecord) => {
+    setBoundQuestId(quest.id);
+    setPomoMode("focus");
+    setCustomMinutes(playerState?.config.pomodoro_focus_minutes ?? 25);
+    setTab("loom");
+  };
+
+  const handleSelectPomoMode = (mode: "focus" | "short_break" | "long_break") => {
+    setPomoMode(mode);
+    const cfg = playerState?.config;
+    if (!cfg) return;
+    setCustomMinutes(
+      mode === "focus"
+        ? cfg.pomodoro_focus_minutes
+        : mode === "short_break"
+          ? cfg.pomodoro_short_break_minutes
+          : cfg.pomodoro_long_break_minutes
+    );
+  };
+
+  const handleStartPomodoro = async () => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{ playerState: PlayerStateRecord }>(
+        "/api/ui/pomodoro/start",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            mode: pomoMode,
+            duration_minutes: customMinutes,
+            quest_id: boundQuestId || null,
+          }),
+        }
+      );
+      setPlayerState(res.playerState);
+      pushToast("Silk Thread Bound", `${customMinutes}m ${pomoMode.replace("_", " ")}`, "cyan");
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleCancelPomodoro = async () => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{ playerState: PlayerStateRecord }>(
+        "/api/ui/pomodoro/cancel",
+        { method: "POST" }
+      );
+      setPlayerState(res.playerState);
+      pushToast("Thread Severed", "Focus session cancelled.", "crimson");
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleRedeemReward = async (rewardId: string) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        reward: { title: string; cost_rosaries: number };
+      }>("/api/ui/rewards/redeem", {
+        method: "POST",
+        body: JSON.stringify({ reward_id: rewardId }),
+      });
+      setPlayerState(res.playerState);
+      pushToast(
+        `Acquired: ${res.reward.title}`,
+        `Spent ${res.reward.cost_rosaries} Rosaries`,
+        "gold"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      pushToast(
+        "Redemption Blocked",
+        err instanceof Error ? err.message : "Error",
+        "crimson"
+      );
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleUseInventory = async (entryId: string) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        effectSummary: string;
+      }>("/api/ui/rewards/use", {
+        method: "POST",
+        body: JSON.stringify({ entry_id: entryId }),
+      });
+      setPlayerState(res.playerState);
+      pushToast("Reward Claimed", res.effectSummary, "moss");
+      await loadBootstrap();
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleAddCustomReward = async (input: {
+    title: string;
+    description: string;
+    cost_rosaries: number;
+    category: "irl" | "relic" | "consumable";
+  }) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{ playerState: PlayerStateRecord }>(
+        "/api/ui/rewards/custom",
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      );
+      setPlayerState(res.playerState);
+      pushToast("Reward Forged", input.title, "gold");
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleSyncNotion = async (sourceId?: string) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        created: number;
+        updated: number;
+        completed_from_notion: number;
+        errors: Array<{ message: string }>;
+      }>("/api/ui/sync/notion", {
+        method: "POST",
+        body: JSON.stringify(sourceId ? { source_id: sourceId } : {}),
+      });
+      pushToast(
+        "Notion Sync Complete",
+        `+${res.created} new, ${res.updated} updated, ${res.completed_from_notion} completed`,
+        res.errors.length > 0 ? "gold" : "cyan"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      pushToast(
+        "Notion Sync Error",
+        err instanceof Error ? err.message : "Error",
+        "crimson"
+      );
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleRunTick = async () => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        summary: {
+          overdue_penalized: number;
+          dailies_reset: number;
+        };
+      }>("/api/ui/tick", { method: "POST" });
+      pushToast(
+        "Engine Tick Applied",
+        `${res.summary.dailies_reset} dailies reset, ${res.summary.overdue_penalized} overdue checked`,
+        "gold"
+      );
+      await loadBootstrap();
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleSaveSource = async (payload: {
+    notion_db_id: string;
+    label: string;
+    property_map: {
+      title: string;
+      due_date?: string | null;
+      status?: string | null;
+      status_type?: "status" | "select" | "checkbox";
+      done_values?: string[];
+      active_value?: string;
+      done_value?: string;
+      tags?: string | null;
+      url?: string | null;
+    };
+    default_game_config?: { quest_type?: string; difficulty?: number };
+    sync_enabled?: boolean;
+  }) => {
+    setGlobalBusy(true);
+    try {
+      await apiFetch("/api/ui/sources", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      pushToast("Notion DB Registered", payload.label, "cyan");
+      await loadBootstrap();
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    window.location.reload();
+  };
+
+  if (loading) {
+    return (
+      <div className="relative z-10 flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#dcd0b8]/20 border-t-[#e45063]" />
+          <p className="mt-4 font-display text-sm tracking-widest text-[#9e9687]">
+            WEAVING PHARLOOM LEDGER...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authError || !playerState) {
+    return <AuthGate errorMessage={authError ?? "Authentication required."} />;
+  }
+
+  const { stats } = playerState;
+  const xpPct = Math.min(
+    100,
+    Math.round((stats.xp / Math.max(1, stats.xp_to_next)) * 100)
+  );
+
+  const navItems: Array<{
+    id: NavTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: "wishboard", label: "Wishboard", icon: ScrollText },
+    { id: "loom", label: "Silk Loom", icon: Timer },
+    { id: "shrine", label: "Shrine", icon: Store },
+    { id: "chronicle", label: "Sync & Log", icon: Database },
+  ];
+
+  const miniMins = Math.floor(remainingSeconds / 60);
+  const miniSecs = remainingSeconds % 60;
+
+  return (
+    <div className="relative z-10 flex min-h-screen flex-col pb-20 md:flex-row md:pb-0">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#dcd0b8]/12 bg-[#0b0c12]/90 p-5 md:flex">
+        <div className="space-y-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded border border-[#c9384a]/60 bg-[#c9384a]/15">
+                <Sparkles className="h-4 w-4 text-[#e45063]" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-bold tracking-wider text-[#ece6d8]">
+                  SILKBOUND
+                </h2>
+                <p className="text-[10px] uppercase tracking-widest text-[#9e9687]">
+                  Wishboard &amp; Loom
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <nav className="space-y-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`flex w-full items-center gap-3 rounded border px-3.5 py-2.5 text-xs font-medium tracking-wide transition ${
+                    active
+                      ? "border-[#c9384a]/60 bg-[#c9384a]/18 text-[#ece6d8]"
+                      : "border-transparent text-[#9e9687] hover:border-[#dcd0b8]/15 hover:bg-white/[0.03] hover:text-[#ece6d8]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                  {item.id === "loom" && activePomodoro && (
+                    <span className="ml-auto h-2 w-2 animate-pulse rounded-full bg-[#e45063]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-3 border-t border-[#dcd0b8]/10 pt-4 text-xs">
+          <div className="truncate text-[11px] text-[#9e9687]">
+            {devBypass ? "Local Dev Preview" : userEmail}
+          </div>
+          {!devBypass && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 text-[11px] text-[#9e9687] transition hover:text-[#e45063]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Leave Sanctuary
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="flex flex-1 flex-col">
+        {/* Top Pilgrim Status HUD */}
+        <header className="sticky top-0 z-30 border-b border-[#dcd0b8]/12 bg-[#08090d]/90 px-4 py-3 backdrop-blur-md md:px-7">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+              <ShellMasks hp={stats.hp} maxHp={stats.max_hp} />
+
+              <div className="flex items-center gap-2">
+                <span className="rounded border border-[#d9a648]/40 bg-[#d9a648]/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#f2cb79]">
+                  LV.{stats.level}
+                </span>
+                <div className="w-24 sm:w-32">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full bg-[#7ecad6] transition-all duration-500"
+                      style={{ width: `${xpPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4 font-mono text-xs">
+              <span
+                className="inline-flex items-center gap-1.5 text-[#d9a648]"
+                title="Rosaries"
+              >
+                <RosaryIcon className="h-4 w-4" />
+                {stats.rosaries}
+              </span>
+              <span
+                className="inline-flex items-center gap-1 text-[#e45063]"
+                title="Daily Streak"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                {stats.streak_days}d
+              </span>
+            </div>
+          </div>
+        </header>
+
+        {/* Active Mini-Pomodoro Banner when browsing other tabs */}
+        {activePomodoro && tab !== "loom" && (
+          <div className="border-b border-[#c9384a]/40 bg-[#c9384a]/15 px-4 py-2">
+            <div className="mx-auto flex max-w-6xl items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#e45063]" />
+                <span className="font-mono font-semibold text-[#ece6d8]">
+                  {String(miniMins).padStart(2, "0")}:{String(miniSecs).padStart(2, "0")}
+                </span>
+                <span className="truncate text-[#ece6d8]/80">
+                  {activePomodoro.quest_title
+                    ? `Weaving: ${activePomodoro.quest_title}`
+                    : "Silk Loom Active"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("loom")}
+                className="rounded border border-[#dcd0b8]/30 px-2.5 py-0.5 text-[11px] text-[#ece6d8] hover:bg-white/10"
+              >
+                Open Loom
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active View */}
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-7">
+          {tab === "wishboard" && (
+            <WishboardTab
+              quests={quests}
+              busyId={busyId}
+              onNewQuest={() => {
+                setEditingQuest(null);
+                setModalOpen(true);
+              }}
+              onEditQuest={(q) => {
+                setEditingQuest(q);
+                setModalOpen(true);
+              }}
+              onCompleteQuest={handleCompleteQuest}
+              onFailQuest={handleFailQuest}
+              onReopenQuest={handleReopenQuest}
+              onBindPomodoro={handleBindPomodoro}
+            />
+          )}
+
+          {tab === "loom" && (
+            <LoomPomodoroTab
+              activePomodoro={activePomodoro}
+              remainingSeconds={remainingSeconds}
+              selectedMode={pomoMode}
+              customMinutes={customMinutes}
+              boundQuestId={boundQuestId}
+              activeQuests={activeQuests}
+              config={playerState.config}
+              soundEnabled={soundEnabled}
+              busy={globalBusy}
+              onSelectMode={handleSelectPomoMode}
+              onChangeCustomMinutes={setCustomMinutes}
+              onChangeBoundQuest={setBoundQuestId}
+              onToggleSound={() => setSoundEnabled((s) => !s)}
+              onStart={handleStartPomodoro}
+              onComplete={handleCompletePomodoro}
+              onCancel={handleCancelPomodoro}
+            />
+          )}
+
+          {tab === "shrine" && (
+            <ShrineRewardsTab
+              playerState={playerState}
+              busy={globalBusy}
+              onRedeem={handleRedeemReward}
+              onUseItem={handleUseInventory}
+              onAddCustomReward={handleAddCustomReward}
+            />
+          )}
+
+          {tab === "chronicle" && (
+            <ChronicleSyncTab
+              sources={sources}
+              events={events}
+              busy={globalBusy}
+              onSyncNotion={handleSyncNotion}
+              onRunTick={handleRunTick}
+              onSaveSource={handleSaveSource}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav (PWA) */}
+      <nav className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-4 border-t border-[#dcd0b8]/15 bg-[#0b0c12]/95 backdrop-blur-md md:hidden">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium ${
+                active ? "text-[#ece6d8]" : "text-[#9e9687]"
+              }`}
+            >
+              {active && (
+                <span className="absolute top-0 h-0.5 w-8 bg-[#e45063]" />
+              )}
+              <Icon className={`h-4 w-4 ${active ? "text-[#e45063]" : ""}`} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Quest Create/Edit Modal */}
+      <QuestModal
+        open={modalOpen}
+        quest={editingQuest}
+        sources={sources}
+        onClose={() => setModalOpen(false)}
+        onSave={handleSaveQuest}
+      />
+
+      {/* Toast Stack */}
+      <div className="pointer-events-none fixed right-4 bottom-20 z-50 flex flex-col gap-2 md:bottom-5">
+        {toasts.map((t) => {
+          const borderTone =
+            t.tone === "gold"
+              ? "border-[#d9a648]/60"
+              : t.tone === "crimson"
+                ? "border-[#e45063]/60"
+                : t.tone === "moss"
+                  ? "border-[#4da87b]/60"
+                  : "border-[#7ecad6]/60";
+          return (
+            <div
+              key={t.id}
+              className={`silk-card pointer-events-auto min-w-[240px] rounded border px-4 py-2.5 shadow-xl ${borderTone}`}
+            >
+              <div className="font-display text-xs font-semibold text-[#ece6d8]">
+                {t.title}
+              </div>
+              {t.detail && (
+                <div className="mt-0.5 font-mono text-[11px] text-[#9e9687]">
+                  {t.detail}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

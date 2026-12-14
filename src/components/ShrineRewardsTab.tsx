@@ -1,0 +1,327 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  Backpack,
+  Coffee,
+  Gamepad2,
+  Gem,
+  Heart,
+  Plus,
+  Shield,
+  Sparkles,
+  Store,
+  Zap,
+} from "lucide-react";
+import {
+  CardCornerFlourishes,
+  FiligreeDivider,
+  RosaryIcon,
+  ShellMasks,
+} from "@/components/SilksongOrnaments";
+import type { PlayerStateRecord, RewardCatalogItem } from "@/lib/types";
+
+interface ShrineRewardsTabProps {
+  playerState: PlayerStateRecord;
+  busy: boolean;
+  onRedeem: (rewardId: string) => Promise<void>;
+  onUseItem: (entryId: string) => Promise<void>;
+  onAddCustomReward: (input: {
+    title: string;
+    description: string;
+    cost_rosaries: number;
+    category: "irl" | "relic" | "consumable";
+  }) => Promise<void>;
+}
+
+function RewardIcon({ icon }: { icon?: string }) {
+  switch (icon) {
+    case "coffee":
+      return <Coffee className="h-4 w-4 text-[#d9a648]" />;
+    case "gamepad":
+      return <Gamepad2 className="h-4 w-4 text-[#7ecad6]" />;
+    case "heart":
+      return <Heart className="h-4 w-4 text-[#e45063]" />;
+    case "shield":
+      return <Shield className="h-4 w-4 text-[#ece6d8]" />;
+    case "gem":
+      return <Gem className="h-4 w-4 text-[#d9a648]" />;
+    case "zap":
+      return <Zap className="h-4 w-4 text-[#7ecad6]" />;
+    default:
+      return <Sparkles className="h-4 w-4 text-[#d9a648]" />;
+  }
+}
+
+export function ShrineRewardsTab({
+  playerState,
+  busy,
+  onRedeem,
+  onUseItem,
+  onAddCustomReward,
+}: ShrineRewardsTabProps) {
+  const { stats, inventory, config } = playerState;
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [cost, setCost] = useState(60);
+
+  const xpPct = Math.min(
+    100,
+    Math.round((stats.xp / Math.max(1, stats.xp_to_next)) * 100)
+  );
+
+  const handleCreateCustom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    await onAddCustomReward({
+      title: title.trim(),
+      description: description.trim() || "Personal reward treat.",
+      cost_rosaries: Number(cost) || 50,
+      category: "irl",
+    });
+    setTitle("");
+    setDescription("");
+    setCost(60);
+    setShowCustomForm(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Pilgrim Character Chronicle */}
+      <div className="silk-card rounded-md p-5">
+        <CardCornerFlourishes />
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="rounded border border-[#d9a648]/45 bg-[#d9a648]/15 px-2 py-0.5 font-mono text-xs font-semibold text-[#f2cb79]">
+                LV. {stats.level}
+              </span>
+              <h1 className="font-display text-xl font-bold text-[#ece6d8]">
+                {stats.rank_title ?? "Mossbound Pilgrim"}
+              </h1>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <ShellMasks hp={stats.hp} maxHp={stats.max_hp} />
+              <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-[#d9a648]">
+                <RosaryIcon className="h-4 w-4" />
+                {stats.rosaries} Rosaries
+              </div>
+              <div className="font-mono text-xs text-[#9e9687]">
+                Streak: <span className="text-[#ece6d8]">{stats.streak_days}d</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full md:w-72">
+            <div className="mb-1 flex items-center justify-between font-mono text-xs">
+              <span className="text-[#9e9687]">Soul &amp; Mastery</span>
+              <span className="text-[#7ecad6]">
+                {stats.xp} / {stats.xp_to_next} XP
+              </span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-black/70">
+              <div
+                className="h-full bg-gradient-to-r from-[#7ecad6] to-[#ece6d8] transition-all duration-500"
+                style={{ width: `${xpPct}%` }}
+              />
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center font-mono text-[11px]">
+              <div className="rounded border border-[#dcd0b8]/10 bg-[#0b0d13]/70 py-1">
+                <span className="block text-[#ece6d8]">{stats.quests_completed}</span>
+                <span className="text-[10px] text-[#9e9687]">Wishes</span>
+              </div>
+              <div className="rounded border border-[#dcd0b8]/10 bg-[#0b0d13]/70 py-1">
+                <span className="block text-[#f2cb79]">{stats.bosses_vanquished}</span>
+                <span className="text-[10px] text-[#9e9687]">Bosses</span>
+              </div>
+              <div className="rounded border border-[#dcd0b8]/10 bg-[#0b0d13]/70 py-1">
+                <span className="block text-[#e45063]">{stats.pomodoros_completed}</span>
+                <span className="text-[10px] text-[#9e9687]">Weaves</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {inventory.buffs.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#dcd0b8]/10 pt-3">
+            <span className="text-[11px] uppercase tracking-wider text-[#9e9687]">
+              Active Relics:
+            </span>
+            {inventory.buffs.map((b) => (
+              <span
+                key={b.id}
+                className="rounded border border-[#7ecad6]/40 bg-[#7ecad6]/10 px-2 py-0.5 text-[11px] text-[#a6dee7]"
+              >
+                {b.label} ({b.remaining_uses} left)
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Bellhart Merchant (Catalog) */}
+        <section className="space-y-3 lg:col-span-7">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-[#ece6d8]">
+              <Store className="h-4 w-4 text-[#d9a648]" />
+              Bellhart Merchant
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowCustomForm((v) => !v)}
+              className="inline-flex items-center gap-1 rounded border border-[#dcd0b8]/20 px-2.5 py-1 text-xs text-[#ece6d8] transition hover:border-[#d9a648]/60"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Forge Reward
+            </button>
+          </div>
+
+          {showCustomForm && (
+            <form
+              onSubmit={handleCreateCustom}
+              className="silk-card space-y-3 rounded-md p-4"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Reward title (e.g., Boba Run)"
+                  className="sm:col-span-2 rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-1.5 text-xs text-[#ece6d8] focus:border-[#d9a648] focus:outline-none"
+                  required
+                />
+                <input
+                  type="number"
+                  min={5}
+                  max={5000}
+                  value={cost}
+                  onChange={(e) => setCost(Number(e.target.value))}
+                  className="rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-1.5 font-mono text-xs text-[#d9a648] focus:border-[#d9a648] focus:outline-none"
+                />
+              </div>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Description of your IRL treat..."
+                className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-1.5 text-xs text-[#ece6d8] focus:border-[#d9a648] focus:outline-none"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomForm(false)}
+                  className="px-3 py-1 text-xs text-[#9e9687]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded border border-[#d9a648]/60 bg-[#d9a648]/20 px-3 py-1 text-xs font-semibold text-[#f2cb79]"
+                >
+                  Add to Shrine
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="space-y-2.5">
+            {config.rewards_catalog.map((item: RewardCatalogItem) => {
+              const canAfford = stats.rosaries >= item.cost_rosaries;
+              return (
+                <div
+                  key={item.id}
+                  className="silk-card silk-card-hover flex items-center justify-between gap-3 rounded-md p-3.5"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded border border-[#dcd0b8]/15 bg-[#0b0d13]">
+                      <RewardIcon icon={item.icon} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-display text-sm font-semibold text-[#ece6d8]">
+                          {item.title}
+                        </h3>
+                        <span className="rounded border border-[#dcd0b8]/15 px-1.5 py-0.2 text-[10px] uppercase text-[#9e9687]">
+                          {item.category}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#9e9687]">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busy || !canAfford}
+                    onClick={() => onRedeem(item.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+                      canAfford
+                        ? "border-[#d9a648]/60 bg-[#d9a648]/15 text-[#f2cb79] hover:bg-[#d9a648]/25"
+                        : "cursor-not-allowed border-[#dcd0b8]/10 bg-white/5 text-[#656058]"
+                    }`}
+                  >
+                    <RosaryIcon className="h-3.5 w-3.5" />
+                    {item.cost_rosaries}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Pilgrim Satchel (Inventory) */}
+        <section className="space-y-3 lg:col-span-5">
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-[#ece6d8]">
+            <Backpack className="h-4 w-4 text-[#7ecad6]" />
+            Pilgrim Satchel
+          </h2>
+          <FiligreeDivider />
+
+          {inventory.items.length === 0 ? (
+            <div className="silk-card rounded-md p-6 text-center text-xs text-[#9e9687]">
+              Your satchel is empty. Exchange Rosaries at the Bellhart Merchant to store treats and relics here.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {inventory.items.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="silk-card flex items-center justify-between gap-3 rounded-md p-3.5"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-sm font-semibold text-[#ece6d8]">
+                        {entry.title}
+                      </span>
+                      <span className="rounded bg-[#7ecad6]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#7ecad6]">
+                        x{entry.quantity}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#9e9687]">
+                      {entry.description}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onUseItem(entry.id)}
+                    className="shrink-0 rounded border border-[#4da87b]/55 bg-[#4da87b]/20 px-3 py-1.5 text-xs font-semibold text-[#82d9ad] transition hover:bg-[#4da87b]/30"
+                  >
+                    {entry.category === "irl" ? "Claim" : "Equip / Use"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

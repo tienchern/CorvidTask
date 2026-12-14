@@ -1,0 +1,111 @@
+import { Client } from "@notionhq/client";
+import { buildNotionPropertyPayload, type NotionPageLike } from "@/lib/notion/adapter";
+import type { NotionPropertyMap } from "@/lib/types";
+
+export function getNotionClient(): Client | null {
+  const apiKey = process.env.NOTION_API_KEY;
+  if (!apiKey) return null;
+  return new Client({ auth: apiKey });
+}
+
+export async function queryNotionDatabasePages(params: {
+  notionDbId: string;
+  sinceIso?: string | null;
+}): Promise<NotionPageLike[]> {
+  const notion = getNotionClient();
+  if (!notion) {
+    throw new Error("NOTION_API_KEY is not configured.");
+  }
+
+  const pages: NotionPageLike[] = [];
+  let cursor: string | undefined = undefined;
+
+  do {
+    const response = await notion.databases.query({
+      database_id: params.notionDbId,
+      start_cursor: cursor,
+      page_size: 100,
+      ...(params.sinceIso
+        ? {
+            filter: {
+              timestamp: "last_edited_time",
+              last_edited_time: {
+                after: params.sinceIso,
+              },
+            },
+          }
+        : {}),
+    });
+
+    for (const item of response.results) {
+      if ("properties" in item) {
+        pages.push(item as unknown as NotionPageLike);
+      }
+    }
+
+    cursor = response.has_more ? (response.next_cursor ?? undefined) : undefined;
+  } while (cursor);
+
+  return pages;
+}
+
+export async function createNotionPage(params: {
+  notionDbId: string;
+  propertyMap: NotionPropertyMap;
+  title: string;
+  description?: string | null;
+  due_at?: string | null;
+  tags?: string[];
+}): Promise<NotionPageLike> {
+  const notion = getNotionClient();
+  if (!notion) {
+    throw new Error("NOTION_API_KEY is not configured.");
+  }
+
+  const properties = buildNotionPropertyPayload(
+    {
+      title: params.title,
+      description: params.description,
+      due_at: params.due_at,
+      tags: params.tags,
+      isDone: false,
+    },
+    params.propertyMap
+  );
+
+  const created = await notion.pages.create({
+    parent: { database_id: params.notionDbId },
+    properties: properties as Parameters<Client["pages"]["create"]>[0]["properties"],
+  });
+
+  return created as unknown as NotionPageLike;
+}
+
+export async function updateNotionPage(params: {
+  notionPageId: string;
+  propertyMap: NotionPropertyMap;
+  fields: {
+    title?: string;
+    description?: string | null;
+    due_at?: string | null;
+    tags?: string[];
+    isDone?: boolean;
+  };
+}): Promise<NotionPageLike> {
+  const notion = getNotionClient();
+  if (!notion) {
+    throw new Error("NOTION_API_KEY is not configured.");
+  }
+
+  const properties = buildNotionPropertyPayload(params.fields, params.propertyMap);
+  if (Object.keys(properties).length === 0) {
+    return { id: params.notionPageId };
+  }
+
+  const updated = await notion.pages.update({
+    page_id: params.notionPageId,
+    properties: properties as Parameters<Client["pages"]["update"]>[0]["properties"],
+  });
+
+  return updated as unknown as NotionPageLike;
+}

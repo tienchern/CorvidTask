@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildNotionPropertyPayload,
+  extractNotionPageFields,
+} from "@/lib/notion/adapter";
+
+describe("Schema-Agnostic Notion Adapter", () => {
+  it("extracts normalized quest fields from custom Notion property_map", () => {
+    const page = {
+      id: "page-abc-123",
+      url: "https://notion.so/page-abc-123",
+      last_edited_time: "2026-12-13T15:00:00.000Z",
+      properties: {
+        "Assignment Name": {
+          type: "title",
+          title: [{ plain_text: "Compiler Project Part 2" }],
+        },
+        Deadline: {
+          type: "date",
+          date: { start: "2026-12-20" },
+        },
+        Progress: {
+          type: "status",
+          status: { name: "Shipped" },
+        },
+        Courses: {
+          type: "multi_select",
+          multi_select: [{ name: "CS441" }, { name: "Urgent" }],
+        },
+      },
+    };
+
+    const extracted = extractNotionPageFields(
+      page,
+      {
+        title: "Assignment Name",
+        due_date: "Deadline",
+        status: "Progress",
+        status_type: "status",
+        done_values: ["Shipped", "Done"],
+        tags: "Courses",
+      },
+      {
+        quest_type: "main",
+        tags: ["school"],
+      }
+    );
+
+    expect(extracted.title).toBe("Compiler Project Part 2");
+    expect(extracted.dueAt).toBe("2026-12-20T23:59:59.000Z");
+    expect(extracted.isDone).toBe(true);
+    expect(extracted.questType).toBe("main");
+    expect(extracted.tags).toEqual(["school", "CS441", "Urgent"]);
+  });
+
+  it("builds checkbox and select property payloads for two-way push", () => {
+    const checkboxPayload = buildNotionPropertyPayload(
+      { title: "Buy Groceries", isDone: true },
+      {
+        title: "Task",
+        status: "Completed",
+        status_type: "checkbox",
+      }
+    );
+
+    expect(checkboxPayload).toEqual({
+      Task: { title: [{ text: { content: "Buy Groceries" } }] },
+      Completed: { checkbox: true },
+    });
+
+    const selectPayload = buildNotionPropertyPayload(
+      { isDone: false },
+      {
+        title: "Name",
+        status: "Stage",
+        status_type: "select",
+        active_value: "In Progress",
+        done_value: "Finished",
+      }
+    );
+
+    expect(selectPayload).toEqual({
+      Stage: { select: { name: "In Progress" } },
+    });
+  });
+});

@@ -1,0 +1,73 @@
+import { z } from "zod";
+
+export const createQuestSchema = z.object({
+  title: z.string().min(1, "title is required").max(500),
+  description: z.string().max(4000).nullable().optional(),
+  due_at: z.string().datetime({ offset: true }).nullable().optional().or(z.string().min(1).nullable().optional()),
+  tags: z.array(z.string().max(64)).max(25).optional(),
+  quest_type: z.string().min(1).max(32).optional(),
+  game_data: z.record(z.unknown()).optional(),
+  push_to_notion_source_id: z.string().uuid().nullable().optional(),
+});
+
+export const patchQuestSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().max(4000).nullable().optional(),
+  due_at: z.string().nullable().optional(),
+  tags: z.array(z.string().max(64)).max(25).optional(),
+  quest_type: z.string().min(1).max(32).optional(),
+  game_data: z.record(z.unknown()).optional(),
+  status: z.enum(["active", "completed", "failed", "archived"]).optional(),
+});
+
+export const upsertNotionSourceSchema = z.object({
+  notion_db_id: z.string().min(1, "notion_db_id is required"),
+  label: z.string().min(1, "label is required").max(120),
+  property_map: z
+    .object({
+      title: z.string().min(1),
+      due_date: z.string().nullable().optional(),
+      status: z.string().nullable().optional(),
+      status_type: z.enum(["status", "select", "checkbox"]).optional(),
+      done_values: z.array(z.string()).optional(),
+      active_value: z.string().optional(),
+      done_value: z.string().optional(),
+      tags: z.string().nullable().optional(),
+      url: z.string().nullable().optional(),
+      description: z.string().nullable().optional(),
+    })
+    .passthrough(),
+  default_game_config: z.record(z.unknown()).optional(),
+  sync_enabled: z.boolean().optional(),
+});
+
+export const syncNotionBodySchema = z.object({
+  source_id: z.string().uuid().optional(),
+});
+
+export const startPomodoroSchema = z.object({
+  mode: z.enum(["focus", "short_break", "long_break"]).default("focus"),
+  duration_minutes: z.number().int().min(1).max(180).optional(),
+  quest_id: z.string().uuid().nullable().optional(),
+});
+
+export const completePomodoroSchema = z.object({
+  mode: z.enum(["focus", "short_break", "long_break"]).optional(),
+  duration_minutes: z.number().int().min(1).max(180).optional(),
+  quest_id: z.string().uuid().nullable().optional(),
+});
+
+export const redeemRewardSchema = z.object({
+  reward_id: z.string().min(1),
+});
+
+export const consumeInventorySchema = z.object({
+  entry_id: z.string().min(1),
+});
+
+export const createCustomRewardSchema = z.object({
+  title: z.string().min(1).max(120),
+  description: z.string().max(400).default(""),
+  cost_rosaries: z.number().int().min(5).max(10000),
+  category: z.enum(["irl", "relic", "consumable"]).default("irl"),
+});
