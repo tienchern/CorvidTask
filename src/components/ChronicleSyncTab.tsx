@@ -332,9 +332,11 @@ export function ChronicleSyncTab({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-[#9e9687]">
                   <span>Title: {src.property_map?.title}</span>
-                  {src.property_map?.status && (
-                    <span>Status: {src.property_map.status}</span>
-                  )}
+                  {src.property_map?.status != null &&
+                    typeof src.property_map.status === "string" &&
+                    src.property_map.status.length > 0 && (
+                      <span>Status: {src.property_map.status}</span>
+                    )}
                   <span>
                     Last Sync:{" "}
                     {src.last_synced_at

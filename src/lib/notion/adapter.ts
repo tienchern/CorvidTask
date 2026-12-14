@@ -22,15 +22,19 @@ export interface NotionPageLike {
   properties?: Record<string, NotionPropertyValue>;
 }
 
+function isMappedKey(value: string | null | undefined): value is string {
+  return value != null && typeof value === "string" && value.length > 0;
+}
+
 function getPropertyIgnoreCase(
   properties: Record<string, NotionPropertyValue> | undefined,
   name: string | null | undefined
 ): NotionPropertyValue | undefined {
-  if (!properties || !name) return undefined;
-  if (properties[name]) return properties[name];
+  if (properties == null || !isMappedKey(name)) return undefined;
+  if (properties[name] != null) return properties[name];
   const lower = name.toLowerCase();
   const key = Object.keys(properties).find((k) => k.toLowerCase() === lower);
-  return key ? properties[key] : undefined;
+  return key != null ? properties[key] : undefined;
 }
 
 function extractPlainText(items: unknown): string {
@@ -181,13 +185,13 @@ export function buildNotionPropertyPayload(
 ): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
 
-  if (fields.title !== undefined && propertyMap.title) {
+  if (fields.title !== undefined && isMappedKey(propertyMap.title)) {
     properties[propertyMap.title] = {
       title: [{ text: { content: fields.title } }],
     };
   }
 
-  if (fields.description !== undefined && propertyMap.description) {
+  if (fields.description !== undefined && isMappedKey(propertyMap.description)) {
     properties[propertyMap.description] = {
       rich_text: fields.description
         ? [{ text: { content: fields.description.slice(0, 2000) } }]
@@ -195,19 +199,19 @@ export function buildNotionPropertyPayload(
     };
   }
 
-  if (fields.due_at !== undefined && propertyMap.due_date) {
+  if (fields.due_at !== undefined && isMappedKey(propertyMap.due_date)) {
     properties[propertyMap.due_date] = {
       date: fields.due_at ? { start: fields.due_at } : null,
     };
   }
 
-  if (fields.tags !== undefined && propertyMap.tags) {
+  if (fields.tags !== undefined && isMappedKey(propertyMap.tags)) {
     properties[propertyMap.tags] = {
       multi_select: fields.tags.map((name) => ({ name })),
     };
   }
 
-  if (fields.isDone !== undefined && propertyMap.status) {
+  if (fields.isDone !== undefined && isMappedKey(propertyMap.status)) {
     const statusType = propertyMap.status_type ?? "status";
     if (statusType === "checkbox") {
       properties[propertyMap.status] = {
