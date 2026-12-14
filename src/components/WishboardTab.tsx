@@ -1,28 +1,22 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
-  ArrowUpRight,
   Check,
-  ChevronDown,
-  ChevronUp,
   Clock,
-  ExternalLink,
   Flame,
-  History,
   Link2,
   ListChecks,
-  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
-  Skull,
+  SlidersHorizontal,
   Sparkles,
   Swords,
-  Unlink,
 } from "lucide-react";
+import { QuestDetailModal } from "@/components/QuestDetailModal";
+import { WishboardSortModal } from "@/components/WishboardSortModal";
 import {
   CardCornerFlourishes,
   FiligreeDivider,
@@ -30,6 +24,13 @@ import {
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
 import { computeQuestRewards } from "@/lib/game/mechanics";
+import {
+  countCustomSortControls,
+  DEFAULT_WISHBOARD_SORT,
+  filterAndSortQuests,
+  SORT_FIELD_LABELS,
+  type WishboardSortConfig,
+} from "@/lib/wishboard-sort";
 import type { QuestRecord, QuestStatus } from "@/lib/types";
 
 interface WishboardTabProps {
@@ -104,12 +105,50 @@ export function WishboardTab({
   const [statusFilter, setStatusFilter] = useState<QuestStatus | "all">("active");
   const [sourceFilter, setSourceFilter] = useState<"all" | "notion" | "native">("all");
   const [search, setSearch] = useState("");
+  const [detailQuestId, setDetailQuestId] = useState<string | null>(null);
+  const [sortModalOpen, setSortModalOpen] = useState(false);
+  const [sortConfig, setSortConfig] = useState<WishboardSortConfig>(
+    DEFAULT_WISHBOARD_SORT
+  );
 
-  const [expandedSubtasksFor, setExpandedSubtasksFor] = useState<Record<string, boolean>>({});
-  const [expandedWorkLogFor, setExpandedWorkLogFor] = useState<Record<string, boolean>>({});
-  const [highlightedQuestId, setHighlightedQuestId] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("wishboard_sort_config_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<WishboardSortConfig>;
+        setSortConfig((prev) => ({ ...prev, ...parsed }));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateSortConfig = (next: WishboardSortConfig) => {
+    setSortConfig(next);
+    try {
+      window.localStorage.setItem("wishboard_sort_config_v1", JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const resetSortConfig = () => {
+    updateSortConfig(DEFAULT_WISHBOARD_SORT);
+  };
 
   const questMap = useMemo(() => new Map(quests.map((q) => [q.id, q])), [quests]);
+
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const q of quests) {
+      for (const tag of q.tags ?? []) {
+        if (tag && tag.trim()) set.add(tag.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" })
+    );
+  }, [quests]);
 
   const subtasksByBoss = useMemo(() => {
     const map = new Map<string, QuestRecord[]>();
@@ -125,30 +164,22 @@ export function WishboardTab({
     return map;
   }, [quests]);
 
-  const linkableTasks = useMemo(
+  const filtered = useMemo(
     () =>
-      quests.filter(
-        (q) =>
-          q.status === "active" &&
-          q.quest_type !== "boss" &&
-          (q.quest_type === "main" || q.quest_type === "side")
-      ),
-    [quests]
+      filterAndSortQuests(quests, {
+        statusFilter,
+        typeFilter,
+        sourceFilter,
+        search,
+        sortConfig,
+      }),
+    [quests, statusFilter, typeFilter, sourceFilter, search, sortConfig]
   );
 
-  const filtered = useMemo(() => {
-    const qLower = search.trim().toLowerCase();
-    return quests.filter((q) => {
-      if (statusFilter !== "all" && q.status !== statusFilter) return false;
-      if (typeFilter !== "all" && q.quest_type !== typeFilter) return false;
-      if (sourceFilter !== "all" && q.source !== sourceFilter) return false;
-      if (qLower) {
-        const hay = `${q.title} ${q.description ?? ""} ${(q.tags ?? []).join(" ")}`.toLowerCase();
-        if (!hay.includes(qLower)) return false;
-      }
-      return true;
-    });
-  }, [quests, statusFilter, typeFilter, sourceFilter, search]);
+  const customSortCount = useMemo(
+    () => countCustomSortControls(sortConfig),
+    [sortConfig]
+  );
 
   const counts = useMemo(() => {
     const active = quests.filter((q) => q.status === "active");
@@ -161,24 +192,7 @@ export function WishboardTab({
     };
   }, [quests]);
 
-  const jumpToQuest = (targetId: string) => {
-    const target = questMap.get(targetId);
-    if (!target) return;
-    setSearch("");
-    setSourceFilter("all");
-    setTypeFilter("all");
-    if (statusFilter !== "all" && statusFilter !== target.status) {
-      setStatusFilter("all");
-    }
-    setHighlightedQuestId(targetId);
-    setTimeout(() => {
-      const el = document.getElementById(`quest-card-${targetId}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 80);
-    setTimeout(() => {
-      setHighlightedQuestId((prev) => (prev === targetId ? null : prev));
-    }, 2800);
-  };
+  const detailQuest = detailQuestId ? questMap.get(detailQuestId) ?? null : null;
 
   return (
     <div className="space-y-5">
@@ -189,7 +203,7 @@ export function WishboardTab({
             Wishboard
           </h1>
           <p className="text-xs text-[#9e9687]">
-            Bind focus to clear Boss Trials, uphold Daily Rites, and fulfill Wishes.
+            Click any wish to view details, link subtasks, start focus, edit, or forfeit.
           </p>
           {(latestSyncedAt || lastSyncSummary) && (
             <p className="mt-1 font-mono text-[11px] text-[#7ecad6]/85">
@@ -289,13 +303,32 @@ export function WishboardTab({
               <option value="notion">Notion</option>
               <option value="native">Native</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setSortModalOpen(true)}
+              title={`Sort by ${SORT_FIELD_LABELS[sortConfig.primaryField].label}`}
+              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition ${
+                customSortCount > 0
+                  ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79] hover:bg-[#d9a648]/25"
+                  : "border-[#dcd0b8]/15 bg-[#0b0d13] text-[#ece6d8] hover:border-[#dcd0b8]/35"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Sort</span>
+              {customSortCount > 0 && (
+                <span className="rounded-full bg-[#d9a648]/25 px-1.5 py-0.2 font-mono text-[10px] text-[#f2cb79]">
+                  {customSortCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </div>
 
       <FiligreeDivider />
 
-      {/* Quest Cards Grid */}
+      {/* Clean Quest Cards Grid */}
       {filtered.length === 0 ? (
         <div className="silk-card rounded-md p-10 text-center">
           <Sparkles className="mx-auto mb-3 h-7 w-7 text-[#d9a648]/60" />
@@ -318,22 +351,12 @@ export function WishboardTab({
             const isBoss = q.quest_type === "boss";
             const bossHp = Number(q.game_data?.boss_hp ?? 0);
             const bossMaxHp = Number(q.game_data?.boss_max_hp ?? 100);
-            const bossCycles = Number(q.game_data?.boss_cycles_completed ?? 0);
             const bossPct =
               bossMaxHp > 0 ? Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100)) : 0;
             const isBusy = busyId === q.id;
-            const notionUrl =
-              typeof q.game_data?.notion_url === "string"
-                ? q.game_data.notion_url
-                : null;
-            const pushErr =
-              typeof q.game_data?.last_notion_push_error === "string"
-                ? q.game_data.last_notion_push_error
-                : null;
 
             const subtasks = isBoss ? subtasksByBoss.get(q.id) ?? [] : [];
             const completedSubtasks = subtasks.filter((s) => s.status === "completed").length;
-            const subtasksExpanded = Boolean(expandedSubtasksFor[q.id]);
 
             const parentBoss =
               typeof q.game_data?.parent_boss_id === "string"
@@ -342,19 +365,20 @@ export function WishboardTab({
 
             const sessionsCount = Number(q.game_data?.pomodoro_sessions_completed ?? 0);
             const minutesLogged = Number(q.game_data?.pomodoro_minutes_logged ?? 0);
-            const workLog = Array.isArray(q.game_data?.work_log) ? q.game_data.work_log : [];
-            const workLogExpanded = Boolean(expandedWorkLogFor[q.id]);
-            const isHighlighted = highlightedQuestId === q.id;
 
             return (
               <article
-                id={`quest-card-${q.id}`}
                 key={q.id}
-                className={`silk-card silk-card-hover flex flex-col justify-between rounded-md p-4 transition-all ${
-                  isHighlighted
-                    ? "ring-2 ring-[#7ecad6] shadow-[0_0_24px_-4px_rgba(126,202,214,0.55)]"
-                    : ""
-                } ${
+                onClick={() => setDetailQuestId(q.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setDetailQuestId(q.id);
+                  }
+                }}
+                className={`silk-card silk-card-hover flex cursor-pointer flex-col justify-between rounded-md p-4 text-left ${
                   q.status === "completed"
                     ? "opacity-75"
                     : q.status === "failed"
@@ -367,9 +391,9 @@ export function WishboardTab({
                 <CardCornerFlourishes />
 
                 <div className="space-y-2.5">
-                  {/* Top Meta Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                  {/* Top Row */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
                       <QuestSealBadge questType={q.quest_type} />
                       <span
                         className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
@@ -380,20 +404,8 @@ export function WishboardTab({
                       >
                         {q.source}
                       </span>
-                      {notionUrl && (
-                        <a
-                          href={notionUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[#9e9687] transition hover:text-[#ece6d8]"
-                          title="Open in Notion"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      )}
                     </div>
 
-                    {/* Difficulty Diamonds */}
                     <div className="flex items-center gap-1" title={`Difficulty ${difficulty}/5`}>
                       {[1, 2, 3, 4, 5].map((d) => (
                         <span
@@ -410,7 +422,7 @@ export function WishboardTab({
                     </div>
                   </div>
 
-                  {/* Title & Description */}
+                  {/* Title */}
                   <div>
                     <h3
                       className={`font-display text-base font-semibold leading-snug ${
@@ -421,180 +433,38 @@ export function WishboardTab({
                     >
                       {q.title}
                     </h3>
-                    {q.description && (
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#9e9687]">
-                        {q.description}
-                      </p>
-                    )}
                     {parentBoss && (
-                      <button
-                        type="button"
-                        onClick={() => jumpToQuest(parentBoss.id)}
-                        className="mt-1.5 inline-flex items-center gap-1 rounded border border-[#d9a648]/30 bg-[#d9a648]/10 px-2 py-0.5 text-[11px] text-[#f2cb79] transition hover:bg-[#d9a648]/20"
-                      >
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#f2cb79]/90">
                         <Link2 className="h-3 w-3" />
-                        Subtask of: {parentBoss.title}
-                      </button>
+                        {parentBoss.title}
+                      </span>
                     )}
                   </div>
 
-                  {/* Boss HP Bar & Linked Subtasks */}
-                  {isBoss && (
-                    <div className="space-y-2">
-                      {q.status === "active" && (
-                        <div className="rounded border border-[#d9a648]/25 bg-[#0b0d13]/80 p-2.5">
-                          <div className="mb-1 flex items-center justify-between text-[11px]">
-                            <span className="flex items-center gap-1.5 font-medium uppercase tracking-wider text-[#f2cb79]">
-                              <Swords className="h-3.5 w-3.5" />
-                              Boss HP
-                              {bossCycles > 0 && (
-                                <span className="rounded bg-[#d9a648]/20 px-1.5 py-0.2 font-mono text-[10px]">
-                                  Cycle {bossCycles + 1}
-                                </span>
-                              )}
-                            </span>
-                            <span className="font-mono text-[#ece6d8]">
-                              {bossHp} / {bossMaxHp} HP
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-black/70">
-                            <div
-                              className="h-full bg-gradient-to-r from-[#c9384a] via-[#e45063] to-[#d9a648] transition-all duration-500"
-                              style={{ width: `${bossPct}%` }}
-                            />
-                          </div>
-                          <p className="mt-1 text-[10px] text-[#9e9687]">
-                            Loom focus chips HP; reaching 0 HP awards a cycle bonus and resets the bar.
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Subtasks 3/5 Toggle Pill */}
-                      <div className="rounded border border-[#dcd0b8]/14 bg-[#0b0d13]/75">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedSubtasksFor((prev) => ({
-                              ...prev,
-                              [q.id]: !prev[q.id],
-                            }))
-                          }
-                          className="flex w-full items-center justify-between px-3 py-2 text-xs transition hover:bg-white/[0.03]"
-                        >
-                          <span className="flex items-center gap-1.5 font-medium text-[#ece6d8]">
-                            <ListChecks className="h-3.5 w-3.5 text-[#7ecad6]" />
-                            Subtasks
-                          </span>
-                          <span className="flex items-center gap-2 font-mono text-xs text-[#7ecad6]">
-                            <span>
-                              {completedSubtasks}/{subtasks.length}
-                            </span>
-                            {subtasksExpanded ? (
-                              <ChevronUp className="h-3.5 w-3.5 text-[#9e9687]" />
-                            ) : (
-                              <ChevronDown className="h-3.5 w-3.5 text-[#9e9687]" />
-                            )}
-                          </span>
-                        </button>
-
-                        {subtasksExpanded && (
-                          <div className="space-y-2 border-t border-[#dcd0b8]/10 p-2.5">
-                            {subtasks.length === 0 ? (
-                              <p className="text-[11px] text-[#9e9687]">
-                                No linked subtasks yet. Link existing Main or Side wishes below.
-                              </p>
-                            ) : (
-                              <div className="space-y-1.5">
-                                {subtasks.map((sub) => (
-                                  <div
-                                    key={sub.id}
-                                    className="flex items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2.5 py-1.5 text-xs"
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() => jumpToQuest(sub.id)}
-                                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition hover:text-[#7ecad6]"
-                                      title="Jump to subtask on Wishboard"
-                                    >
-                                      <span
-                                        className={`h-2 w-2 shrink-0 rotate-45 ${
-                                          sub.status === "completed"
-                                            ? "bg-[#4da87b]"
-                                            : sub.status === "failed"
-                                              ? "bg-[#c9384a]"
-                                              : "bg-[#7ecad6]"
-                                        }`}
-                                      />
-                                      <span
-                                        className={`truncate ${
-                                          sub.status === "completed"
-                                            ? "text-[#9e9687] line-through"
-                                            : "text-[#ece6d8]"
-                                        }`}
-                                      >
-                                        {sub.title}
-                                      </span>
-                                      <ArrowUpRight className="h-3 w-3 shrink-0 text-[#9e9687]" />
-                                    </button>
-
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      {sub.status === "active" && (
-                                        <button
-                                          type="button"
-                                          disabled={busyId === sub.id}
-                                          onClick={() => onCompleteQuest(sub.id)}
-                                          className="rounded border border-[#4da87b]/45 bg-[#4da87b]/15 p-1 text-[#82d9ad] hover:bg-[#4da87b]/30"
-                                          title="Fulfill subtask"
-                                        >
-                                          <Check className="h-3 w-3" />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        disabled={busyId === sub.id}
-                                        onClick={() => void onLinkSubtask(sub.id, null)}
-                                        className="rounded border border-[#dcd0b8]/15 p-1 text-[#9e9687] hover:border-[#c9384a]/50 hover:text-[#e45063]"
-                                        title="Unlink subtask"
-                                      >
-                                        <Unlink className="h-3 w-3" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {/* Link existing Main/Side task selector */}
-                            {linkableTasks.some(
-                              (t) => t.game_data?.parent_boss_id !== q.id
-                            ) && (
-                              <select
-                                value=""
-                                onChange={(e) => {
-                                  if (e.target.value) {
-                                    void onLinkSubtask(e.target.value, q.id);
-                                  }
-                                }}
-                                className="w-full rounded border border-[#dcd0b8]/15 bg-[#11131a] px-2.5 py-1.5 text-[11px] text-[#9e9687] focus:border-[#7ecad6] focus:outline-none"
-                              >
-                                <option value="">+ Link a Main or Side Wish...</option>
-                                {linkableTasks
-                                  .filter((t) => t.game_data?.parent_boss_id !== q.id)
-                                  .map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                      [{t.quest_type.toUpperCase()}] {t.title}
-                                    </option>
-                                  ))}
-                              </select>
-                            )}
-                          </div>
-                        )}
+                  {/* Compact Boss Bar + Subtasks Counter */}
+                  {isBoss && q.status === "active" && (
+                    <div className="space-y-1.5 pt-0.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="inline-flex items-center gap-1 text-[#f2cb79]">
+                          <Swords className="h-3 w-3" />
+                          {bossHp}/{bossMaxHp} HP
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
+                          <ListChecks className="h-3 w-3" />
+                          {completedSubtasks}/{subtasks.length}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/70">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#c9384a] via-[#e45063] to-[#d9a648] transition-all duration-500"
+                          style={{ width: `${bossPct}%` }}
+                        />
                       </div>
                     </div>
                   )}
 
-                  {/* Tags, Due, & Focus Work Log Pill */}
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                  {/* Compact Meta Line */}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
                     {q.due_at && (
                       <span
                         className={`inline-flex items-center gap-1 font-mono ${
@@ -607,23 +477,13 @@ export function WishboardTab({
                         {due.label}
                       </span>
                     )}
-                    {(sessionsCount > 0 || workLog.length > 0) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedWorkLogFor((prev) => ({
-                            ...prev,
-                            [q.id]: !prev[q.id],
-                          }))
-                        }
-                        className="inline-flex items-center gap-1 rounded border border-[#7ecad6]/30 bg-[#7ecad6]/10 px-1.5 py-0.5 font-mono text-[#7ecad6] transition hover:bg-[#7ecad6]/20"
-                        title="Toggle Loom work log"
-                      >
-                        <History className="h-3 w-3" />
-                        {sessionsCount} focus{minutesLogged > 0 ? ` · ${minutesLogged}m` : ""}
-                      </button>
+                    {sessionsCount > 0 && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
+                        <Flame className="h-3 w-3" />
+                        {sessionsCount} · {minutesLogged}m
+                      </span>
                     )}
-                    {(q.tags ?? []).map((tag) => (
+                    {(q.tags ?? []).slice(0, 3).map((tag) => (
                       <span
                         key={tag}
                         className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/70 px-1.5 py-0.5 text-[10px] text-[#9e9687]"
@@ -631,67 +491,16 @@ export function WishboardTab({
                         #{tag}
                       </span>
                     ))}
+                    {(q.tags ?? []).length > 3 && (
+                      <span className="text-[10px] text-[#656058]">
+                        +{q.tags.length - 3}
+                      </span>
+                    )}
                   </div>
-
-                  {/* Expandable Loom Work Log */}
-                  {workLogExpanded && (
-                    <div className="rounded border border-[#7ecad6]/25 bg-[#0b0d13]/85 p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#a6dee7]">
-                        <span className="flex items-center gap-1.5">
-                          <History className="h-3.5 w-3.5" />
-                          Work Log ({minutesLogged}m total)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedWorkLogFor((prev) => ({ ...prev, [q.id]: false }))
-                          }
-                          className="text-[10px] text-[#9e9687] hover:text-[#ece6d8]"
-                        >
-                          Hide
-                        </button>
-                      </div>
-                      {workLog.length === 0 ? (
-                        <p className="text-[11px] text-[#9e9687]">
-                          {sessionsCount} session(s) logged ({minutesLogged}m). Future Loom sessions will list timestamps here.
-                        </p>
-                      ) : (
-                        <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
-                          {workLog.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2 py-1 font-mono text-[10px]"
-                            >
-                              <span className="text-[#ece6d8]">
-                                {entry.duration_minutes}m focus
-                                {entry.boss_damage ? ` · -${entry.boss_damage} HP` : ""}
-                                {entry.boss_cycle_broken ? " · Cycle Break!" : ""}
-                              </span>
-                              <span className="text-[#9e9687]">
-                                {new Date(entry.completed_at).toLocaleString([], {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {pushErr && (
-                    <div className="flex items-center gap-1.5 rounded border border-[#d9a648]/30 bg-[#d9a648]/10 px-2 py-1 text-[11px] text-[#f2cb79]">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">Notion push pending: {pushErr}</span>
-                    </div>
-                  )}
                 </div>
 
-                {/* Footer: Rewards & Actions */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#dcd0b8]/10 pt-3">
+                {/* Minimal Card Footer */}
+                <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#dcd0b8]/10 pt-2.5">
                   <div className="flex items-center gap-2.5 font-mono text-[11px]">
                     <span className="text-[#7ecad6]">+{reward.xp} XP</span>
                     <span className="inline-flex items-center gap-1 text-[#d9a648]">
@@ -700,65 +509,65 @@ export function WishboardTab({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    {q.status === "active" ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => onBindPomodoro(q)}
-                          className="inline-flex items-center gap-1 rounded border border-[#7ecad6]/35 bg-[#7ecad6]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#a6dee7] transition hover:bg-[#7ecad6]/20"
-                          title="Bind Loom Pomodoro to this Wish"
-                        >
-                          <Flame className="h-3.5 w-3.5" />
-                          Focus
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => onEditQuest(q)}
-                          className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#dcd0b8]/35 hover:text-[#ece6d8]"
-                          title="Edit Wish"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => onFailQuest(q.id)}
-                          className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063]"
-                          title="Forsake Wish (Lose Vitality)"
-                        >
-                          <Skull className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => onCompleteQuest(q.id)}
-                          className="inline-flex items-center gap-1 rounded border border-[#4da87b]/55 bg-[#4da87b]/20 px-2.5 py-1.5 text-[11px] font-semibold text-[#82d9ad] transition hover:bg-[#4da87b]/30 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          Fulfill
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onReopenQuest(q.id)}
-                        className="inline-flex items-center gap-1 rounded border border-[#dcd0b8]/20 px-2.5 py-1.5 text-[11px] text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Reopen
-                      </button>
-                    )}
-                  </div>
+                  {q.status === "active" ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCompleteQuest(q.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-[#4da87b]/55 bg-[#4da87b]/20 px-2.5 py-1 text-[11px] font-semibold text-[#82d9ad] transition hover:bg-[#4da87b]/30 disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Fulfill
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onReopenQuest(q.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-[#dcd0b8]/20 px-2.5 py-1 text-[11px] text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reopen
+                    </button>
+                  )}
                 </div>
               </article>
             );
           })}
         </div>
       )}
+
+      {/* Task Detail Popup Modal */}
+      <QuestDetailModal
+        quest={detailQuest}
+        allQuests={quests}
+        busyId={busyId}
+        onClose={() => setDetailQuestId(null)}
+        onSelectQuest={(id) => setDetailQuestId(id)}
+        onEdit={onEditQuest}
+        onStartFocus={onBindPomodoro}
+        onComplete={onCompleteQuest}
+        onFail={onFailQuest}
+        onReopen={onReopenQuest}
+        onLinkSubtask={onLinkSubtask}
+      />
+
+      {/* Granular Sorting & Filters Popup Modal */}
+      <WishboardSortModal
+        open={sortModalOpen}
+        config={sortConfig}
+        availableTags={availableTags}
+        matchCount={filtered.length}
+        onChange={updateSortConfig}
+        onReset={resetSortConfig}
+        onClose={() => setSortModalOpen(false)}
+      />
     </div>
   );
 }
