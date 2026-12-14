@@ -43,7 +43,7 @@ npm run dev
 ## Hermes Agent API (`/api/agent/*`)
 Authenticate requests with `Authorization: Bearer <HERMES_API_KEY>`:
 - `GET /api/agent/health`
-- `GET /api/agent/state`
+- `GET /api/agent/state` | `PATCH /api/agent/state` | `POST /api/agent/state/reset`
 - `GET /api/agent/quests` | `POST /api/agent/quests` | `DELETE /api/agent/quests?source=notion`
 - `POST /api/agent/quests/upsert-notion` | `POST /api/agent/quests/delete-notion`
 - `PATCH /api/agent/quests/:id` | `DELETE /api/agent/quests/:id`

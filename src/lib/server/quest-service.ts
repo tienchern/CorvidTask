@@ -3,8 +3,10 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  buildResetStats,
   buildRewardEffect,
   consumeInventoryEntry,
+  deepMergeRecord,
   deleteRewardFromCatalogList,
   hydratePlayerState,
   normalizeQuestGameData,
@@ -1579,4 +1581,60 @@ export async function deleteNotionQuestsByPageIds(
   });
 
   return { deleted: deletedCount };
+}
+
+export async function patchPlayerState(
+  patch: {
+    stats?: Record<string, unknown>;
+    inventory?: Record<string, unknown>;
+    config?: Record<string, unknown>;
+  },
+  actor: EventActor
+): Promise<PlayerStateRecord> {
+  const current = await ensurePlayerState();
+
+  const nextStats = patch.stats
+    ? deepMergeRecord(current.stats as Record<string, unknown>, patch.stats)
+    : current.stats;
+  const nextInventory = patch.inventory
+    ? deepMergeRecord(current.inventory as Record<string, unknown>, patch.inventory)
+    : current.inventory;
+  const nextConfig = patch.config
+    ? deepMergeRecord(current.config as Record<string, unknown>, patch.config)
+    : current.config;
+
+  const saved = await savePlayerState(current.id, {
+    stats: nextStats as PlayerStateRecord["stats"],
+    inventory: nextInventory as PlayerStateRecord["inventory"],
+    config: nextConfig as PlayerStateRecord["config"],
+  });
+
+  await appendEvent({
+    eventType: "state_patched",
+    actor,
+    payload: patch,
+  });
+
+  return saved;
+}
+
+export async function resetPlayerState(
+  actor: EventActor
+): Promise<PlayerStateRecord> {
+  const current = await ensurePlayerState();
+  const saved = await savePlayerState(current.id, {
+    stats: buildResetStats(),
+    inventory: { items: [], buffs: [] },
+    config: current.config,
+  });
+
+  await appendEvent({
+    eventType: "state_reset",
+    actor,
+    payload: {
+      preserved_config: true,
+    },
+  });
+
+  return saved;
 }

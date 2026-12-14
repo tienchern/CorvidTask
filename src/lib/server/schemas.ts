@@ -119,3 +119,15 @@ export const upsertNotionQuestsBodySchema = z.union([
 export const deleteNotionQuestsSchema = z.object({
   notion_page_ids: z.array(z.string().min(1)).max(500),
 });
+
+export const patchPlayerStateSchema = z.object({
+  stats: z.record(z.unknown()).optional(),
+  inventory: z
+    .object({
+      items: z.array(z.unknown()).optional(),
+      buffs: z.array(z.unknown()).optional(),
+    })
+    .passthrough()
+    .optional(),
+  config: z.record(z.unknown()).optional(),
+});

@@ -4,8 +4,10 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  buildResetStats,
   computeQuestRewards,
   consumeInventoryEntry,
+  deepMergeRecord,
   deleteRewardFromCatalogList,
   hydratePlayerState,
   normalizeQuestGameData,
@@ -228,5 +230,40 @@ describe("Game Mechanics Engine", () => {
     expect(resumeTick.summary.auto_unfrozen).toBe(true);
     expect(resumeTick.nextFreezeMode.enabled).toBe(false);
     expect(resumeTick.nextStats.streak_days).toBe(9);
+  });
+
+  it("deep-merges state patches without wiping omitted keys and builds clean Level 1 reset stats", () => {
+    const base = hydratePlayerState(null);
+    const mergedConfig = deepMergeRecord(base.config as Record<string, unknown>, {
+      freeze_mode: { reason: "Conference" },
+      pomodoro_focus_minutes: 50,
+    });
+
+    expect((mergedConfig.freeze_mode as { enabled: boolean; reason: string }).enabled).toBe(false);
+    expect((mergedConfig.freeze_mode as { enabled: boolean; reason: string }).reason).toBe("Conference");
+    expect(mergedConfig.pomodoro_focus_minutes).toBe(50);
+    expect(mergedConfig.pomodoro_short_break_minutes).toBe(5);
+
+    const resetStats = buildResetStats();
+    expect(resetStats).toEqual({
+      level: 1,
+      xp: 0,
+      xp_to_next: 100,
+      hp: 5,
+      max_hp: 5,
+      rosaries: 0,
+      silk: 0,
+      max_silk: 100,
+      streak_days: 0,
+      best_streak_days: 0,
+      quests_completed: 0,
+      bosses_vanquished: 0,
+      pomodoros_completed: 0,
+      focus_minutes_total: 0,
+      last_tick_at: null,
+      last_daily_reset_date: null,
+      last_active_date: null,
+      rank_title: "Apprentice",
+    });
   });
 });

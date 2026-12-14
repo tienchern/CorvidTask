@@ -39,7 +39,7 @@ export function hydratePlayerState(raw: Partial<PlayerStateRecord> | null | unde
     ...(raw?.stats ?? {}),
   };
   stats.xp_to_next = stats.xp_to_next || xpRequiredForLevel(stats.level);
-  stats.rank_title = getRankTitle(stats.level);
+  stats.rank_title = stats.rank_title || getRankTitle(stats.level);
 
   const inventory: PlayerInventory = {
     ...DEFAULT_PLAYER_INVENTORY,
@@ -836,5 +836,51 @@ export function deleteRewardFromCatalogList(
     ok: true,
     nextCatalog: catalog.filter((item) => item.id !== rewardId),
     removed,
+  };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function deepMergeRecord<T extends Record<string, unknown>>(
+  base: T,
+  patch: Record<string, unknown>
+): T {
+  const result: Record<string, unknown> = { ...base };
+  for (const [key, val] of Object.entries(patch)) {
+    if (val === undefined) continue;
+    if (isPlainRecord(val) && isPlainRecord(result[key])) {
+      result[key] = deepMergeRecord(
+        result[key] as Record<string, unknown>,
+        val
+      );
+    } else {
+      result[key] = val;
+    }
+  }
+  return result as T;
+}
+
+export function buildResetStats(): PlayerStats {
+  return {
+    level: 1,
+    xp: 0,
+    xp_to_next: 100,
+    hp: 5,
+    max_hp: 5,
+    rosaries: 0,
+    silk: 0,
+    max_silk: 100,
+    streak_days: 0,
+    best_streak_days: 0,
+    quests_completed: 0,
+    bosses_vanquished: 0,
+    pomodoros_completed: 0,
+    focus_minutes_total: 0,
+    last_tick_at: null,
+    last_daily_reset_date: null,
+    last_active_date: null,
+    rank_title: "Apprentice",
   };
 }

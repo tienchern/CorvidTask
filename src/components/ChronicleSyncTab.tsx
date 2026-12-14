@@ -442,7 +442,8 @@ export function ChronicleSyncTab({
           </p>
           <ul className="mt-3 space-y-1.5 font-mono text-[11px] text-[#9e9687]">
             <li>GET /api/agent/health</li>
-            <li>GET /api/agent/state</li>
+            <li>GET|PATCH /api/agent/state</li>
+            <li>POST /api/agent/state/reset</li>
             <li>GET|POST|DELETE /api/agent/quests</li>
             <li>POST /api/agent/quests/upsert-notion</li>
             <li>POST /api/agent/quests/delete-notion</li>
