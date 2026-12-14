@@ -75,14 +75,7 @@ export function normalizeQuestGameData(
   gameData?: QuestGameData | null
 ): QuestGameData {
   const next: QuestGameData = { ...(gameData ?? {}) };
-  const defaultDiff =
-    questType === "boss"
-      ? 4
-      : questType === "main"
-        ? 3
-        : questType === "daily"
-          ? 1
-          : 2;
+  const defaultDiff = questType === "boss" ? 3 : 2;
 
   const difficulty = Math.min(
     5,
@@ -211,10 +204,10 @@ export function computeQuestRewards(quest: {
   const multiplier = getDifficultyMultiplier(diff);
 
   const baseByType: Record<string, { xp: number; rosaries: number; silk: number }> = {
-    daily: { xp: 20, rosaries: 10, silk: 10 },
-    side: { xp: 50, rosaries: 30, silk: 15 },
-    main: { xp: 140, rosaries: 90, silk: 30 },
-    boss: { xp: 320, rosaries: 220, silk: 50 },
+    daily: { xp: 20, rosaries: 15, silk: 10 },
+    side: { xp: 50, rosaries: 25, silk: 15 },
+    main: { xp: 140, rosaries: 65, silk: 30 },
+    boss: { xp: 320, rosaries: 180, silk: 50 },
   };
 
   const base = baseByType[quest.quest_type] ?? baseByType.side;

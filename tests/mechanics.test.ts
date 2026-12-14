@@ -48,11 +48,11 @@ describe("Game Mechanics Engine", () => {
     const boss4 = computeQuestRewards({ quest_type: "boss", game_data: { difficulty: 4 } });
     const boss5 = computeQuestRewards({ quest_type: "boss", game_data: { difficulty: 5 } });
 
-    expect(daily).toEqual({ xp: 10, rosaries: 5, silk: 5 });
-    expect(side).toEqual({ xp: 50, rosaries: 30, silk: 15 });
-    expect(main).toEqual({ xp: 224, rosaries: 144, silk: 48 });
-    expect(boss4).toEqual({ xp: 768, rosaries: 528, silk: 120 });
-    expect(boss5).toEqual({ xp: 1120, rosaries: 770, silk: 175 });
+    expect(daily).toEqual({ xp: 10, rosaries: 8, silk: 5 });
+    expect(side).toEqual({ xp: 50, rosaries: 25, silk: 15 });
+    expect(main).toEqual({ xp: 224, rosaries: 104, silk: 48 });
+    expect(boss4).toEqual({ xp: 768, rosaries: 432, silk: 120 });
+    expect(boss5).toEqual({ xp: 1120, rosaries: 630, silk: 175 });
   });
 
   it("levels up player, increases max HP, and upgrades rank title", () => {
@@ -130,7 +130,7 @@ describe("Game Mechanics Engine", () => {
     expect(redeemed.ok).toBe(true);
     if (!redeemed.ok) return;
 
-    expect(redeemed.nextStats.rosaries).toBe(25);
+    expect(redeemed.nextStats.rosaries).toBe(45);
     expect(redeemed.nextInventory.items).toHaveLength(1);
 
     const used = consumeInventoryEntry(
