@@ -73,13 +73,22 @@ describe("Game Mechanics Engine", () => {
     expect(res.nextStats.streak_days).toBe(1);
   });
 
-  it("applies boss damage during Pomodoro focus and flags defeat at 0 HP", () => {
+  it("cycles boss HP with bonus loot at 0 HP and logs focus work_log on the bound quest", () => {
     const base = hydratePlayerState(null);
     base.stats.hp = 3;
 
+    const customBossData = normalizeQuestGameData("boss", {
+      difficulty: 1,
+      boss_hp: 30,
+      boss_max_hp: 25,
+    });
+    // Custom boss_max_hp=25 clamps boss_hp to 25 (allows < 50 HP)
+    expect(customBossData.boss_max_hp).toBe(25);
+    expect(customBossData.boss_hp).toBe(25);
+
     const bossQuest = makeQuest({
       quest_type: "boss",
-      game_data: normalizeQuestGameData("boss", { difficulty: 1, boss_hp: 30, boss_max_hp: 100 }),
+      game_data: customBossData,
     });
 
     const res = applyPomodoroCompletion(
@@ -92,13 +101,22 @@ describe("Game Mechanics Engine", () => {
       }
     );
 
-    expect(res.rewards.xp).toBeGreaterThan(0);
-    expect(res.rewards.rosaries).toBeGreaterThan(0);
+    // 30 base XP + 40 cycle bonus = 70 XP; 20 base Rosaries + 30 cycle bonus = 50 Rosaries
+    expect(res.rewards.xp).toBe(70);
+    expect(res.rewards.rosaries).toBe(50);
     expect(res.rewards.hpHealed).toBe(1);
     expect(res.nextStats.hp).toBe(4);
     expect(res.bossDamage).toBe(40);
-    expect(res.nextQuestGameData?.boss_hp).toBe(0);
-    expect(res.bossDefeated).toBe(true);
+    expect(res.bossCycleBroken).toBe(true);
+    expect(res.nextQuestGameData?.boss_cycles_completed).toBe(1);
+    expect(res.nextQuestGameData?.boss_hp).toBe(25); // Cycled back to boss_max_hp
+    expect(res.nextQuestGameData?.work_log).toHaveLength(1);
+    expect(res.nextQuestGameData?.work_log?.[0]).toMatchObject({
+      duration_minutes: 25,
+      mode: "focus",
+      boss_damage: 40,
+      boss_cycle_broken: true,
+    });
   });
 
   it("redeems rewards from catalog and equips shield buff to absorb quest failure", () => {

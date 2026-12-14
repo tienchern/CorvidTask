@@ -703,7 +703,8 @@ export async function completePomodoroSession(
   boundQuest: QuestRecord | null;
   rewards: { xp: number; rosaries: number; silk: number; hpHealed: number; appliedBuffs: string[] };
   bossDamage: number;
-  bossDefeated: boolean;
+  bossCycleBroken: boolean;
+  bossCyclesCompleted: number;
   leveledUp: boolean;
 }> {
   const playerState = await ensurePlayerState();
@@ -736,7 +737,7 @@ export async function completePomodoroSession(
     }
   );
 
-  let savedPlayer = await savePlayerState(playerState.id, {
+  const savedPlayer = await savePlayerState(playerState.id, {
     stats: outcome.nextStats,
     inventory: outcome.nextInventory,
     config: {
@@ -767,24 +768,19 @@ export async function completePomodoroSession(
       duration_minutes: durationMinutes,
       rewards: outcome.rewards,
       boss_damage: outcome.bossDamage,
-      boss_defeated: outcome.bossDefeated,
+      boss_cycle_broken: outcome.bossCycleBroken,
+      boss_cycles_completed: outcome.nextQuestGameData?.boss_cycles_completed ?? 0,
       leveled_up: outcome.leveledUp,
     },
   });
-
-  // If focus session depleted Boss HP to 0, vanquish the boss quest automatically
-  if (boundQuest && outcome.bossDefeated && boundQuest.status === "active") {
-    const bossClear = await completeQuest(boundQuest.id, actor);
-    boundQuest = bossClear.quest;
-    savedPlayer = bossClear.playerState;
-  }
 
   return {
     playerState: savedPlayer,
     boundQuest,
     rewards: outcome.rewards,
     bossDamage: outcome.bossDamage,
-    bossDefeated: outcome.bossDefeated,
+    bossCycleBroken: outcome.bossCycleBroken,
+    bossCyclesCompleted: outcome.nextQuestGameData?.boss_cycles_completed ?? 0,
     leveledUp: outcome.leveledUp,
   };
 }

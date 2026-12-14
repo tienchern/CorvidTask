@@ -36,6 +36,17 @@ export interface NotionSourceRecord {
   updated_at?: string;
 }
 
+export interface QuestWorkLogEntry {
+  id: string;
+  completed_at: string;
+  duration_minutes: number;
+  mode: "focus" | "short_break" | "long_break";
+  boss_damage?: number;
+  boss_cycle_broken?: boolean;
+  xp_earned?: number;
+  rosaries_earned?: number;
+}
+
 export interface QuestGameData {
   difficulty?: number;
   xp_reward?: number;
@@ -43,8 +54,11 @@ export interface QuestGameData {
   silk_reward?: number;
   boss_hp?: number;
   boss_max_hp?: number;
+  boss_cycles_completed?: number;
+  parent_boss_id?: string | null;
   pomodoro_sessions_completed?: number;
   pomodoro_minutes_logged?: number;
+  work_log?: QuestWorkLogEntry[];
   notion_url?: string | null;
   last_notion_push_error?: string | null;
   overdue_penalized_at?: string | null;

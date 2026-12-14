@@ -10,6 +10,7 @@ interface QuestModalProps {
   open: boolean;
   quest: QuestRecord | null;
   sources: NotionSourceRecord[];
+  bossQuests: QuestRecord[];
   onClose: () => void;
   onSave: (payload: {
     id?: string;
@@ -19,6 +20,9 @@ interface QuestModalProps {
     due_at: string | null;
     tags: string[];
     difficulty: number;
+    boss_max_hp?: number;
+    boss_hp?: number;
+    parent_boss_id?: string | null;
     push_to_notion_source_id?: string | null;
   }) => Promise<void>;
 }
@@ -37,6 +41,7 @@ export function QuestModal({
   open,
   quest,
   sources,
+  bossQuests,
   onClose,
   onSave,
 }: QuestModalProps) {
@@ -44,6 +49,10 @@ export function QuestModal({
   const [description, setDescription] = useState("");
   const [questType, setQuestType] = useState<QuestType>("side");
   const [difficulty, setDifficulty] = useState(2);
+  const [bossMaxHp, setBossMaxHp] = useState(250);
+  const [bossHp, setBossHp] = useState(250);
+  const [hpCustomized, setHpCustomized] = useState(false);
+  const [parentBossId, setParentBossId] = useState<string>("");
   const [dueLocal, setDueLocal] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [pushSourceId, setPushSourceId] = useState<string>("");
@@ -54,10 +63,22 @@ export function QuestModal({
     if (!open) return;
     setError(null);
     if (quest) {
+      const diff = Number(quest.game_data?.difficulty ?? 2);
+      const defMax = 50 + diff * 50;
+      const maxHp = Number(quest.game_data?.boss_max_hp ?? defMax);
+      const curHp = Number(quest.game_data?.boss_hp ?? maxHp);
       setTitle(quest.title);
       setDescription(quest.description ?? "");
       setQuestType(quest.quest_type || "side");
-      setDifficulty(Number(quest.game_data?.difficulty ?? 2));
+      setDifficulty(diff);
+      setBossMaxHp(maxHp);
+      setBossHp(curHp);
+      setHpCustomized(quest.game_data?.boss_max_hp != null);
+      setParentBossId(
+        typeof quest.game_data?.parent_boss_id === "string"
+          ? quest.game_data.parent_boss_id
+          : ""
+      );
       setDueLocal(toDatetimeLocal(quest.due_at));
       setTagsText((quest.tags ?? []).join(", "));
       setPushSourceId("");
@@ -66,6 +87,10 @@ export function QuestModal({
       setDescription("");
       setQuestType("side");
       setDifficulty(2);
+      setBossMaxHp(150);
+      setBossHp(150);
+      setHpCustomized(false);
+      setParentBossId("");
       setDueLocal("");
       setTagsText("");
       setPushSourceId("");
@@ -73,6 +98,24 @@ export function QuestModal({
   }, [open, quest]);
 
   if (!open) return null;
+
+  const handleDifficultyChange = (d: number) => {
+    setDifficulty(d);
+    if (!hpCustomized) {
+      const nextDefault = 50 + d * 50;
+      setBossMaxHp(nextDefault);
+      setBossHp(nextDefault);
+    }
+  };
+
+  const handleQuestTypeChange = (nextType: QuestType) => {
+    setQuestType(nextType);
+    if (nextType === "boss" && !hpCustomized) {
+      const nextDefault = 50 + difficulty * 50;
+      setBossMaxHp(nextDefault);
+      setBossHp(nextDefault);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +132,11 @@ export function QuestModal({
         .filter(Boolean);
       const dueIso = dueLocal ? new Date(dueLocal).toISOString() : null;
 
+      const safeMaxHp = Math.max(10, Math.round(Number(bossMaxHp) || 100));
+      const safeCurHp = quest
+        ? Math.max(0, Math.min(safeMaxHp, Math.round(Number(bossHp) || 0)))
+        : safeMaxHp;
+
       await onSave({
         ...(quest ? { id: quest.id } : {}),
         title: title.trim(),
@@ -97,6 +145,9 @@ export function QuestModal({
         due_at: dueIso,
         tags,
         difficulty,
+        ...(questType === "boss"
+          ? { boss_max_hp: safeMaxHp, boss_hp: safeCurHp, parent_boss_id: null }
+          : { parent_boss_id: parentBossId || null }),
         ...(!quest && pushSourceId
           ? { push_to_notion_source_id: pushSourceId }
           : {}),
@@ -111,7 +162,7 @@ export function QuestModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="silk-card relative w-full max-w-lg rounded-md p-6">
+      <div className="silk-card relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-md p-6">
         <CardCornerFlourishes />
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold text-[#ece6d8]">
@@ -149,7 +200,7 @@ export function QuestModal({
               </label>
               <select
                 value={questType}
-                onChange={(e) => setQuestType(e.target.value)}
+                onChange={(e) => handleQuestTypeChange(e.target.value)}
                 className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
               >
                 <option value="main">Main Wish</option>
@@ -168,7 +219,7 @@ export function QuestModal({
                   <button
                     key={d}
                     type="button"
-                    onClick={() => setDifficulty(d)}
+                    onClick={() => handleDifficultyChange(d)}
                     className={`h-3.5 w-3.5 rotate-45 border transition ${
                       d <= difficulty
                         ? "border-[#e45063] bg-[#c9384a]"
@@ -178,13 +229,71 @@ export function QuestModal({
                   />
                 ))}
                 <span className="ml-auto font-mono text-xs text-[#9e9687]">
-                  {questType === "boss"
-                    ? `${50 + difficulty * 50} HP`
-                    : `x${getDifficultyMultiplier(difficulty).toFixed(2)}`}
+                  x{getDifficultyMultiplier(difficulty).toFixed(2)}
                 </span>
               </div>
             </div>
           </div>
+
+          {questType === "boss" ? (
+            <div className="grid grid-cols-1 gap-3 rounded border border-[#d9a648]/25 bg-[#0b0d13]/70 p-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#f2cb79]">
+                  Boss Max HP
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={10000}
+                  value={bossMaxHp}
+                  onChange={(e) => {
+                    const nextMax = Math.max(1, Number(e.target.value) || 10);
+                    setHpCustomized(true);
+                    setBossMaxHp(nextMax);
+                    if (!quest) setBossHp(nextMax);
+                  }}
+                  className="w-full rounded border border-[#dcd0b8]/20 bg-[#11131a] px-3 py-1.5 font-mono text-sm text-[#ece6d8] focus:border-[#d9a648] focus:outline-none"
+                />
+              </div>
+              {quest && (
+                <div>
+                  <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#9e9687]">
+                    Current HP
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={bossMaxHp}
+                    value={bossHp}
+                    onChange={(e) => setBossHp(Number(e.target.value))}
+                    className="w-full rounded border border-[#dcd0b8]/20 bg-[#11131a] px-3 py-1.5 font-mono text-sm text-[#ece6d8] focus:border-[#d9a648] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            bossQuests.length > 0 && (
+              <div>
+                <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
+                  Link Under Boss Trial (Subtask)
+                </label>
+                <select
+                  value={parentBossId}
+                  onChange={(e) => setParentBossId(e.target.value)}
+                  className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] focus:border-[#d9a648] focus:outline-none"
+                >
+                  <option value="">None (Standalone Wish)</option>
+                  {bossQuests
+                    .filter((b) => b.id !== quest?.id)
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )
+          )}
 
           <div>
             <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
@@ -236,7 +345,7 @@ export function QuestModal({
                 onChange={(e) => setPushSourceId(e.target.value)}
                 className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
               >
-                <option value="">Native Quest (Silkbound Only)</option>
+                <option value="">Native Quest (Wishboard Only)</option>
                 {sources
                   .filter((s) => s.sync_enabled)
                   .map((s) => (

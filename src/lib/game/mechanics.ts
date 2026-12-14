@@ -85,12 +85,21 @@ export function normalizeQuestGameData(
 
   if (questType === "boss") {
     const defaultMaxHp = 50 + difficulty * 50;
-    const maxHp = Math.max(50, Number(next.boss_max_hp ?? defaultMaxHp) || defaultMaxHp);
+    const maxHp = Math.max(
+      10,
+      Math.round(Number(next.boss_max_hp ?? defaultMaxHp) || defaultMaxHp)
+    );
     next.boss_max_hp = maxHp;
     if (next.boss_hp === undefined || next.boss_hp === null) {
       next.boss_hp = maxHp;
     } else {
-      next.boss_hp = Math.max(0, Math.min(maxHp, Number(next.boss_hp)));
+      next.boss_hp = Math.max(0, Math.min(maxHp, Math.round(Number(next.boss_hp))));
+    }
+    if (next.boss_cycles_completed !== undefined) {
+      next.boss_cycles_completed = Math.max(
+        0,
+        Math.round(Number(next.boss_cycles_completed) || 0)
+      );
     }
   }
 
@@ -371,7 +380,7 @@ export function applyPomodoroCompletion(
   leveledUp: boolean;
   bossDamage: number;
   nextQuestGameData: QuestGameData | null;
-  bossDefeated: boolean;
+  bossCycleBroken: boolean;
 } {
   if (params.mode !== "focus") {
     const nextStats = { ...state.stats };
@@ -389,7 +398,7 @@ export function applyPomodoroCompletion(
       leveledUp: false,
       bossDamage: 0,
       nextQuestGameData: null,
-      bossDefeated: false,
+      bossCycleBroken: false,
     };
   }
 
@@ -412,12 +421,13 @@ export function applyPomodoroCompletion(
     hpHealed = 1;
   }
 
-  const lvl = applyXpAndLevelUps(nextStats, boosted.xp);
-  nextStats = lvl.nextStats;
+  let totalXpEarned = boosted.xp;
+  let totalRosariesEarned = boosted.rosaries;
+  let totalSilkEarned = baseSilk;
 
   let bossDamage = 0;
   let nextQuestGameData: QuestGameData | null = null;
-  let bossDefeated = false;
+  let bossCycleBroken = false;
 
   if (params.boundQuest && params.boundQuest.status === "active") {
     const qData = normalizeQuestGameData(
@@ -430,13 +440,44 @@ export function applyPomodoroCompletion(
 
     if (params.boundQuest.quest_type === "boss" && typeof qData.boss_hp === "number") {
       bossDamage = Math.max(15, Math.round(params.durationMinutes * 1.6));
-      qData.boss_hp = Math.max(0, qData.boss_hp - bossDamage);
-      if (qData.boss_hp === 0) {
-        bossDefeated = true;
+      const remainingHp = qData.boss_hp - bossDamage;
+      if (remainingHp <= 0) {
+        bossCycleBroken = true;
+        qData.boss_cycles_completed = (qData.boss_cycles_completed ?? 0) + 1;
+        // Cycle Boss HP back to max without auto-completing the underlying task
+        qData.boss_hp = qData.boss_max_hp ?? 100;
+
+        const cycleBonusXp = 40;
+        const cycleBonusRosaries = 30;
+        const cycleBonusSilk = 15;
+        totalXpEarned += cycleBonusXp;
+        totalRosariesEarned += cycleBonusRosaries;
+        totalSilkEarned += cycleBonusSilk;
+        nextStats.rosaries += cycleBonusRosaries;
+        nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + cycleBonusSilk);
+      } else {
+        qData.boss_hp = remainingHp;
       }
     }
+
+    const existingLog = Array.isArray(qData.work_log) ? qData.work_log : [];
+    const newEntry = {
+      id: `wl-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      completed_at: params.nowIso,
+      duration_minutes: params.durationMinutes,
+      mode: params.mode,
+      ...(bossDamage > 0 ? { boss_damage: bossDamage } : {}),
+      ...(bossCycleBroken ? { boss_cycle_broken: true } : {}),
+      xp_earned: totalXpEarned,
+      rosaries_earned: totalRosariesEarned,
+    };
+    qData.work_log = [newEntry, ...existingLog].slice(0, 50);
+
     nextQuestGameData = qData;
   }
+
+  const lvl = applyXpAndLevelUps(nextStats, totalXpEarned);
+  nextStats = lvl.nextStats;
 
   return {
     nextStats,
@@ -445,16 +486,16 @@ export function applyPomodoroCompletion(
       buffs: boosted.nextBuffs,
     },
     rewards: {
-      xp: boosted.xp,
-      rosaries: boosted.rosaries,
-      silk: baseSilk,
+      xp: totalXpEarned,
+      rosaries: totalRosariesEarned,
+      silk: totalSilkEarned,
       hpHealed,
       appliedBuffs: boosted.appliedBuffs,
     },
     leveledUp: lvl.leveledUp,
     bossDamage,
     nextQuestGameData,
-    bossDefeated,
+    bossCycleBroken,
   };
 }
 

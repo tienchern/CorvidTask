@@ -3,10 +3,16 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   Flame,
+  History,
+  Link2,
+  ListChecks,
   Pencil,
   Plus,
   RefreshCw,
@@ -15,6 +21,7 @@ import {
   Skull,
   Sparkles,
   Swords,
+  Unlink,
 } from "lucide-react";
 import {
   CardCornerFlourishes,
@@ -44,6 +51,7 @@ interface WishboardTabProps {
   onFailQuest: (questId: string) => void;
   onReopenQuest: (questId: string) => void;
   onBindPomodoro: (quest: QuestRecord) => void;
+  onLinkSubtask: (childId: string, bossId: string | null) => Promise<void>;
 }
 
 function formatDueRelative(dueAt: string | null): {
@@ -90,11 +98,43 @@ export function WishboardTab({
   onFailQuest,
   onReopenQuest,
   onBindPomodoro,
+  onLinkSubtask,
 }: WishboardTabProps) {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<QuestStatus | "all">("active");
   const [sourceFilter, setSourceFilter] = useState<"all" | "notion" | "native">("all");
   const [search, setSearch] = useState("");
+
+  const [expandedSubtasksFor, setExpandedSubtasksFor] = useState<Record<string, boolean>>({});
+  const [expandedWorkLogFor, setExpandedWorkLogFor] = useState<Record<string, boolean>>({});
+  const [highlightedQuestId, setHighlightedQuestId] = useState<string | null>(null);
+
+  const questMap = useMemo(() => new Map(quests.map((q) => [q.id, q])), [quests]);
+
+  const subtasksByBoss = useMemo(() => {
+    const map = new Map<string, QuestRecord[]>();
+    for (const q of quests) {
+      if (q.status === "archived") continue;
+      const pid = q.game_data?.parent_boss_id;
+      if (typeof pid === "string" && pid) {
+        const list = map.get(pid) ?? [];
+        list.push(q);
+        map.set(pid, list);
+      }
+    }
+    return map;
+  }, [quests]);
+
+  const linkableTasks = useMemo(
+    () =>
+      quests.filter(
+        (q) =>
+          q.status === "active" &&
+          q.quest_type !== "boss" &&
+          (q.quest_type === "main" || q.quest_type === "side")
+      ),
+    [quests]
+  );
 
   const filtered = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -120,6 +160,25 @@ export function WishboardTab({
       side: active.filter((q) => q.quest_type === "side").length,
     };
   }, [quests]);
+
+  const jumpToQuest = (targetId: string) => {
+    const target = questMap.get(targetId);
+    if (!target) return;
+    setSearch("");
+    setSourceFilter("all");
+    setTypeFilter("all");
+    if (statusFilter !== "all" && statusFilter !== target.status) {
+      setStatusFilter("all");
+    }
+    setHighlightedQuestId(targetId);
+    setTimeout(() => {
+      const el = document.getElementById(`quest-card-${targetId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    setTimeout(() => {
+      setHighlightedQuestId((prev) => (prev === targetId ? null : prev));
+    }, 2800);
+  };
 
   return (
     <div className="space-y-5">
@@ -259,6 +318,7 @@ export function WishboardTab({
             const isBoss = q.quest_type === "boss";
             const bossHp = Number(q.game_data?.boss_hp ?? 0);
             const bossMaxHp = Number(q.game_data?.boss_max_hp ?? 100);
+            const bossCycles = Number(q.game_data?.boss_cycles_completed ?? 0);
             const bossPct =
               bossMaxHp > 0 ? Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100)) : 0;
             const isBusy = busyId === q.id;
@@ -271,10 +331,30 @@ export function WishboardTab({
                 ? q.game_data.last_notion_push_error
                 : null;
 
+            const subtasks = isBoss ? subtasksByBoss.get(q.id) ?? [] : [];
+            const completedSubtasks = subtasks.filter((s) => s.status === "completed").length;
+            const subtasksExpanded = Boolean(expandedSubtasksFor[q.id]);
+
+            const parentBoss =
+              typeof q.game_data?.parent_boss_id === "string"
+                ? questMap.get(q.game_data.parent_boss_id) ?? null
+                : null;
+
+            const sessionsCount = Number(q.game_data?.pomodoro_sessions_completed ?? 0);
+            const minutesLogged = Number(q.game_data?.pomodoro_minutes_logged ?? 0);
+            const workLog = Array.isArray(q.game_data?.work_log) ? q.game_data.work_log : [];
+            const workLogExpanded = Boolean(expandedWorkLogFor[q.id]);
+            const isHighlighted = highlightedQuestId === q.id;
+
             return (
               <article
+                id={`quest-card-${q.id}`}
                 key={q.id}
-                className={`silk-card silk-card-hover flex flex-col justify-between rounded-md p-4 ${
+                className={`silk-card silk-card-hover flex flex-col justify-between rounded-md p-4 transition-all ${
+                  isHighlighted
+                    ? "ring-2 ring-[#7ecad6] shadow-[0_0_24px_-4px_rgba(126,202,214,0.55)]"
+                    : ""
+                } ${
                   q.status === "completed"
                     ? "opacity-75"
                     : q.status === "failed"
@@ -346,33 +426,174 @@ export function WishboardTab({
                         {q.description}
                       </p>
                     )}
+                    {parentBoss && (
+                      <button
+                        type="button"
+                        onClick={() => jumpToQuest(parentBoss.id)}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded border border-[#d9a648]/30 bg-[#d9a648]/10 px-2 py-0.5 text-[11px] text-[#f2cb79] transition hover:bg-[#d9a648]/20"
+                      >
+                        <Link2 className="h-3 w-3" />
+                        Subtask of: {parentBoss.title}
+                      </button>
+                    )}
                   </div>
 
-                  {/* Boss HP Bar */}
-                  {isBoss && q.status === "active" && (
-                    <div className="rounded border border-[#d9a648]/25 bg-[#0b0d13]/80 p-2.5">
-                      <div className="mb-1 flex items-center justify-between text-[11px]">
-                        <span className="flex items-center gap-1 font-medium uppercase tracking-wider text-[#f2cb79]">
-                          <Swords className="h-3.5 w-3.5" />
-                          Boss Resolve
-                        </span>
-                        <span className="font-mono text-[#ece6d8]">
-                          {bossHp} / {bossMaxHp} HP
-                        </span>
+                  {/* Boss HP Bar & Linked Subtasks */}
+                  {isBoss && (
+                    <div className="space-y-2">
+                      {q.status === "active" && (
+                        <div className="rounded border border-[#d9a648]/25 bg-[#0b0d13]/80 p-2.5">
+                          <div className="mb-1 flex items-center justify-between text-[11px]">
+                            <span className="flex items-center gap-1.5 font-medium uppercase tracking-wider text-[#f2cb79]">
+                              <Swords className="h-3.5 w-3.5" />
+                              Boss HP
+                              {bossCycles > 0 && (
+                                <span className="rounded bg-[#d9a648]/20 px-1.5 py-0.2 font-mono text-[10px]">
+                                  Cycle {bossCycles + 1}
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-mono text-[#ece6d8]">
+                              {bossHp} / {bossMaxHp} HP
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-black/70">
+                            <div
+                              className="h-full bg-gradient-to-r from-[#c9384a] via-[#e45063] to-[#d9a648] transition-all duration-500"
+                              style={{ width: `${bossPct}%` }}
+                            />
+                          </div>
+                          <p className="mt-1 text-[10px] text-[#9e9687]">
+                            Loom focus chips HP; reaching 0 HP awards a cycle bonus and resets the bar.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Subtasks 3/5 Toggle Pill */}
+                      <div className="rounded border border-[#dcd0b8]/14 bg-[#0b0d13]/75">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSubtasksFor((prev) => ({
+                              ...prev,
+                              [q.id]: !prev[q.id],
+                            }))
+                          }
+                          className="flex w-full items-center justify-between px-3 py-2 text-xs transition hover:bg-white/[0.03]"
+                        >
+                          <span className="flex items-center gap-1.5 font-medium text-[#ece6d8]">
+                            <ListChecks className="h-3.5 w-3.5 text-[#7ecad6]" />
+                            Subtasks
+                          </span>
+                          <span className="flex items-center gap-2 font-mono text-xs text-[#7ecad6]">
+                            <span>
+                              {completedSubtasks}/{subtasks.length}
+                            </span>
+                            {subtasksExpanded ? (
+                              <ChevronUp className="h-3.5 w-3.5 text-[#9e9687]" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#9e9687]" />
+                            )}
+                          </span>
+                        </button>
+
+                        {subtasksExpanded && (
+                          <div className="space-y-2 border-t border-[#dcd0b8]/10 p-2.5">
+                            {subtasks.length === 0 ? (
+                              <p className="text-[11px] text-[#9e9687]">
+                                No linked subtasks yet. Link existing Main or Side wishes below.
+                              </p>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {subtasks.map((sub) => (
+                                  <div
+                                    key={sub.id}
+                                    className="flex items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2.5 py-1.5 text-xs"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => jumpToQuest(sub.id)}
+                                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition hover:text-[#7ecad6]"
+                                      title="Jump to subtask on Wishboard"
+                                    >
+                                      <span
+                                        className={`h-2 w-2 shrink-0 rotate-45 ${
+                                          sub.status === "completed"
+                                            ? "bg-[#4da87b]"
+                                            : sub.status === "failed"
+                                              ? "bg-[#c9384a]"
+                                              : "bg-[#7ecad6]"
+                                        }`}
+                                      />
+                                      <span
+                                        className={`truncate ${
+                                          sub.status === "completed"
+                                            ? "text-[#9e9687] line-through"
+                                            : "text-[#ece6d8]"
+                                        }`}
+                                      >
+                                        {sub.title}
+                                      </span>
+                                      <ArrowUpRight className="h-3 w-3 shrink-0 text-[#9e9687]" />
+                                    </button>
+
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {sub.status === "active" && (
+                                        <button
+                                          type="button"
+                                          disabled={busyId === sub.id}
+                                          onClick={() => onCompleteQuest(sub.id)}
+                                          className="rounded border border-[#4da87b]/45 bg-[#4da87b]/15 p-1 text-[#82d9ad] hover:bg-[#4da87b]/30"
+                                          title="Fulfill subtask"
+                                        >
+                                          <Check className="h-3 w-3" />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        disabled={busyId === sub.id}
+                                        onClick={() => void onLinkSubtask(sub.id, null)}
+                                        className="rounded border border-[#dcd0b8]/15 p-1 text-[#9e9687] hover:border-[#c9384a]/50 hover:text-[#e45063]"
+                                        title="Unlink subtask"
+                                      >
+                                        <Unlink className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Link existing Main/Side task selector */}
+                            {linkableTasks.some(
+                              (t) => t.game_data?.parent_boss_id !== q.id
+                            ) && (
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    void onLinkSubtask(e.target.value, q.id);
+                                  }
+                                }}
+                                className="w-full rounded border border-[#dcd0b8]/15 bg-[#11131a] px-2.5 py-1.5 text-[11px] text-[#9e9687] focus:border-[#7ecad6] focus:outline-none"
+                              >
+                                <option value="">+ Link a Main or Side Wish...</option>
+                                {linkableTasks
+                                  .filter((t) => t.game_data?.parent_boss_id !== q.id)
+                                  .map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      [{t.quest_type.toUpperCase()}] {t.title}
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-black/70">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#c9384a] via-[#e45063] to-[#d9a648] transition-all duration-500"
-                          style={{ width: `${bossPct}%` }}
-                        />
-                      </div>
-                      <p className="mt-1 text-[10px] text-[#9e9687]">
-                        Complete Loom Pomodoros bound to this trial to reduce its HP.
-                      </p>
                     </div>
                   )}
 
-                  {/* Tags & Due */}
+                  {/* Tags, Due, & Focus Work Log Pill */}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
                     {q.due_at && (
                       <span
@@ -386,11 +607,21 @@ export function WishboardTab({
                         {due.label}
                       </span>
                     )}
-                    {(q.game_data?.pomodoro_sessions_completed ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
-                        <Flame className="h-3 w-3" />
-                        {q.game_data.pomodoro_sessions_completed} focus
-                      </span>
+                    {(sessionsCount > 0 || workLog.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedWorkLogFor((prev) => ({
+                            ...prev,
+                            [q.id]: !prev[q.id],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-[#7ecad6]/30 bg-[#7ecad6]/10 px-1.5 py-0.5 font-mono text-[#7ecad6] transition hover:bg-[#7ecad6]/20"
+                        title="Toggle Loom work log"
+                      >
+                        <History className="h-3 w-3" />
+                        {sessionsCount} focus{minutesLogged > 0 ? ` · ${minutesLogged}m` : ""}
+                      </button>
                     )}
                     {(q.tags ?? []).map((tag) => (
                       <span
@@ -401,6 +632,55 @@ export function WishboardTab({
                       </span>
                     ))}
                   </div>
+
+                  {/* Expandable Loom Work Log */}
+                  {workLogExpanded && (
+                    <div className="rounded border border-[#7ecad6]/25 bg-[#0b0d13]/85 p-2.5">
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#a6dee7]">
+                        <span className="flex items-center gap-1.5">
+                          <History className="h-3.5 w-3.5" />
+                          Work Log ({minutesLogged}m total)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedWorkLogFor((prev) => ({ ...prev, [q.id]: false }))
+                          }
+                          className="text-[10px] text-[#9e9687] hover:text-[#ece6d8]"
+                        >
+                          Hide
+                        </button>
+                      </div>
+                      {workLog.length === 0 ? (
+                        <p className="text-[11px] text-[#9e9687]">
+                          {sessionsCount} session(s) logged ({minutesLogged}m). Future Loom sessions will list timestamps here.
+                        </p>
+                      ) : (
+                        <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                          {workLog.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2 py-1 font-mono text-[10px]"
+                            >
+                              <span className="text-[#ece6d8]">
+                                {entry.duration_minutes}m focus
+                                {entry.boss_damage ? ` · -${entry.boss_damage} HP` : ""}
+                                {entry.boss_cycle_broken ? " · Cycle Break!" : ""}
+                              </span>
+                              <span className="text-[#9e9687]">
+                                {new Date(entry.completed_at).toLocaleString([], {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {pushErr && (
                     <div className="flex items-center gap-1.5 rounded border border-[#d9a648]/30 bg-[#d9a648]/10 px-2 py-1 text-[11px] text-[#f2cb79]">

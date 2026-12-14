@@ -200,7 +200,8 @@ export function SilkboundApp() {
           hpHealed: number;
         };
         bossDamage: number;
-        bossDefeated: boolean;
+        bossCycleBroken: boolean;
+        bossCyclesCompleted: number;
         leveledUp: boolean;
       }>("/api/ui/pomodoro/complete", {
         method: "POST",
@@ -212,15 +213,16 @@ export function SilkboundApp() {
       const parts = [`+${res.rewards.xp} XP`, `+${res.rewards.rosaries} Rosaries`];
       if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} HP`);
       if (res.bossDamage > 0) parts.push(`-${res.bossDamage} Boss HP`);
+      if (res.bossCycleBroken) parts.push(`Cycle #${res.bossCyclesCompleted} Reset`);
 
       pushToast(
-        res.bossDefeated
-          ? "Boss Trial Cleared!"
+        res.bossCycleBroken
+          ? `Boss Cycle #${res.bossCyclesCompleted} Broken!`
           : res.leveledUp
             ? `Reached Level ${res.playerState.stats.level}!`
             : "Focus Session Complete",
         parts.join(" • "),
-        res.bossDefeated || res.leveledUp ? "gold" : "cyan"
+        res.bossCycleBroken || res.leveledUp ? "gold" : "cyan"
       );
 
       await loadBootstrap();
@@ -262,6 +264,11 @@ export function SilkboundApp() {
     [quests]
   );
 
+  const activeBossQuests = useMemo(
+    () => quests.filter((q) => q.status === "active" && q.quest_type === "boss"),
+    [quests]
+  );
+
   const latestSyncedAt = useMemo(() => {
     let latestMs = 0;
     let latestIso: string | null = null;
@@ -290,8 +297,20 @@ export function SilkboundApp() {
     due_at: string | null;
     tags: string[];
     difficulty: number;
+    boss_max_hp?: number;
+    boss_hp?: number;
+    parent_boss_id?: string | null;
     push_to_notion_source_id?: string | null;
   }) => {
+    const gameDataPatch: Record<string, unknown> = {
+      difficulty: payload.difficulty,
+    };
+    if (payload.boss_max_hp !== undefined) gameDataPatch.boss_max_hp = payload.boss_max_hp;
+    if (payload.boss_hp !== undefined) gameDataPatch.boss_hp = payload.boss_hp;
+    if (payload.parent_boss_id !== undefined) {
+      gameDataPatch.parent_boss_id = payload.parent_boss_id;
+    }
+
     if (payload.id) {
       await apiFetch(`/api/ui/quests/${payload.id}`, {
         method: "PATCH",
@@ -301,7 +320,7 @@ export function SilkboundApp() {
           quest_type: payload.quest_type,
           due_at: payload.due_at,
           tags: payload.tags,
-          game_data: { difficulty: payload.difficulty },
+          game_data: gameDataPatch,
         }),
       });
       pushToast("Wish Amended", payload.title, "cyan");
@@ -314,13 +333,35 @@ export function SilkboundApp() {
           quest_type: payload.quest_type,
           due_at: payload.due_at,
           tags: payload.tags,
-          game_data: { difficulty: payload.difficulty },
+          game_data: gameDataPatch,
           push_to_notion_source_id: payload.push_to_notion_source_id ?? null,
         }),
       });
       pushToast("Wish Inscribed", payload.title, "gold");
     }
     await loadBootstrap();
+  };
+
+  const handleLinkSubtask = async (childId: string, bossId: string | null) => {
+    setBusyId(childId);
+    try {
+      await apiFetch(`/api/ui/quests/${childId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          game_data: { parent_boss_id: bossId },
+        }),
+      });
+      pushToast(
+        bossId ? "Subtask Linked" : "Subtask Unlinked",
+        bossId ? "Added under Boss Trial." : "Removed from Boss Trial.",
+        "cyan"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Link Subtask", err);
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleCompleteQuest = async (questId: string) => {
@@ -958,6 +999,7 @@ export function SilkboundApp() {
               onFailQuest={handleFailQuest}
               onReopenQuest={handleReopenQuest}
               onBindPomodoro={handleBindPomodoro}
+              onLinkSubtask={handleLinkSubtask}
             />
           )}
 
@@ -1038,6 +1080,7 @@ export function SilkboundApp() {
         open={modalOpen}
         quest={editingQuest}
         sources={sources}
+        bossQuests={activeBossQuests}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveQuest}
       />

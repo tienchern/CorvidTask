@@ -328,7 +328,7 @@ export function LoomPomodoroTab({
               Bind to Active Wish
             </h2>
             <p className="mt-1 text-xs text-[#9e9687]">
-              Channel focus into a specific Wish. Boss Trials take HP damage on completion.
+              Channel focus into a specific Wish. Boss Trials take HP damage and cycle with bonus loot at 0 HP.
             </p>
 
             <select
