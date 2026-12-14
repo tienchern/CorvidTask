@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, LogOut, Mail, ShieldAlert } from "lucide-react";
+import { KeyRound, Lock, LogOut, Mail, ShieldAlert } from "lucide-react";
 import {
   CardCornerFlourishes,
   FiligreeDivider,
@@ -14,17 +14,34 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ errorMessage }: AuthGateProps) {
+  const [authMode, setAuthMode] = useState<"password" | "magic">("password");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const supabase = createSupabaseBrowserClient();
 
-  const handleMagicLink = async (e: React.FormEvent) => {
+  const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !email.trim()) return;
     setLoading(true);
     setStatus(null);
+
+    if (authMode === "password") {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      setLoading(false);
+      if (error) {
+        setStatus(`Error: ${error.message}`);
+      } else {
+        window.location.reload();
+      }
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
@@ -42,13 +59,17 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
   const handleOAuth = async (provider: "google" | "github") => {
     if (!supabase) return;
     setLoading(true);
-    await supabase.auth.signInWithOAuth({
+    setStatus(null);
+    const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
       },
     });
-    setLoading(false);
+    if (error) {
+      setStatus(`Error: ${error.message}`);
+      setLoading(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -108,10 +129,41 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
           </div>
         ) : (
           <div className="space-y-4">
-            <form onSubmit={handleMagicLink} className="space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded border border-[#dcd0b8]/12 bg-[#0b0d13] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("password");
+                  setStatus(null);
+                }}
+                className={`rounded-sm py-1.5 text-xs font-medium transition ${
+                  authMode === "password"
+                    ? "bg-[#c9384a]/25 text-[#ece6d8]"
+                    : "text-[#9e9687] hover:text-[#ece6d8]"
+                }`}
+              >
+                Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("magic");
+                  setStatus(null);
+                }}
+                className={`rounded-sm py-1.5 text-xs font-medium transition ${
+                  authMode === "magic"
+                    ? "bg-[#c9384a]/25 text-[#ece6d8]"
+                    : "text-[#9e9687] hover:text-[#ece6d8]"
+                }`}
+              >
+                Magic Link
+              </button>
+            </div>
+
+            <form onSubmit={handleEmailSubmit} className="space-y-3">
               <div>
                 <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#9e9687]">
-                  Owner Email (Magic Link)
+                  Owner Email
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#656058]" />
@@ -125,12 +177,36 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
                   />
                 </div>
               </div>
+
+              {authMode === "password" && (
+                <div>
+                  <label className="mb-1 block text-[11px] uppercase tracking-wider text-[#9e9687]">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#656058]" />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] py-2 pr-3 pl-9 text-sm text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={loading}
                 className="w-full rounded border border-[#e45063]/65 bg-[#c9384a] py-2.5 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] transition hover:bg-[#d94457] disabled:opacity-50"
               >
-                {loading ? "Sending..." : "Send Magic Link"}
+                {loading
+                  ? "Signing in..."
+                  : authMode === "password"
+                    ? "Sign In"
+                    : "Send Magic Link"}
               </button>
             </form>
 
