@@ -4,6 +4,7 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  applySilkBind,
   buildResetStats,
   computeQuestRewards,
   consumeInventoryEntry,
@@ -104,8 +105,8 @@ describe("Game Mechanics Engine", () => {
     // 30 base XP + 40 cycle bonus = 70 XP; 20 base Rosaries + 30 cycle bonus = 50 Rosaries
     expect(res.rewards.xp).toBe(70);
     expect(res.rewards.rosaries).toBe(50);
-    expect(res.rewards.hpHealed).toBe(1);
-    expect(res.nextStats.hp).toBe(4);
+    expect(res.rewards.hpHealed).toBe(0);
+    expect(res.nextStats.hp).toBe(3);
     expect(res.bossDamage).toBe(40);
     expect(res.bossCycleBroken).toBe(true);
     expect(res.nextQuestGameData?.boss_cycles_completed).toBe(1);
@@ -283,5 +284,28 @@ describe("Game Mechanics Engine", () => {
       last_active_date: null,
       rank_title: "Apprentice",
     });
+  });
+
+  it("binds 50 Silk to heal +1 HP and rejects when HP is full or Silk is low", () => {
+    const base = hydratePlayerState(null);
+    base.stats.hp = 3;
+    base.stats.silk = 65;
+
+    const bound = applySilkBind(base.stats);
+    expect(bound.ok).toBe(true);
+    if (bound.ok) {
+      expect(bound.hpHealed).toBe(1);
+      expect(bound.silkSpent).toBe(50);
+      expect(bound.nextStats.hp).toBe(4);
+      expect(bound.nextStats.silk).toBe(15);
+
+      const lowSilk = applySilkBind(bound.nextStats);
+      expect(lowSilk.ok).toBe(false);
+    }
+
+    const fullHp = hydratePlayerState(null);
+    fullHp.stats.silk = 100;
+    const rejectedFull = applySilkBind(fullHp.stats);
+    expect(rejectedFull.ok).toBe(false);
   });
 });

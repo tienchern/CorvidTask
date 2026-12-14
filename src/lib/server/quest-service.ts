@@ -3,6 +3,7 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  applySilkBind,
   buildResetStats,
   buildRewardEffect,
   consumeInventoryEntry,
@@ -1633,4 +1634,39 @@ export async function resetPlayerState(
   });
 
   return saved;
+}
+
+export async function bindSilk(actor: EventActor): Promise<{
+  playerState: PlayerStateRecord;
+  silkSpent: number;
+  hpHealed: number;
+}> {
+  const current = await ensurePlayerState();
+  const outcome = applySilkBind(current.stats);
+  if (!outcome.ok) {
+    throw new ServiceError(outcome.error, 400);
+  }
+
+  const saved = await savePlayerState(current.id, {
+    stats: outcome.nextStats,
+    inventory: current.inventory,
+    config: current.config,
+  });
+
+  await appendEvent({
+    eventType: "silk_bound",
+    actor,
+    payload: {
+      silk_spent: outcome.silkSpent,
+      hp_healed: outcome.hpHealed,
+      hp_after: saved.stats.hp,
+      silk_after: saved.stats.silk,
+    },
+  });
+
+  return {
+    playerState: saved,
+    silkSpent: outcome.silkSpent,
+    hpHealed: outcome.hpHealed,
+  };
 }

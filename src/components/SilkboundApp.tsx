@@ -712,6 +712,30 @@ export function SilkboundApp() {
     }
   };
 
+  const handleBindSilk = async () => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        silkSpent: number;
+        hpHealed: number;
+      }>("/api/ui/bind", {
+        method: "POST",
+      });
+      setPlayerState(res.playerState);
+      pushToast(
+        "Silk Bound",
+        `+${res.hpHealed} Shell Mask (-${res.silkSpent} Silk)`,
+        "cyan"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Bind Silk", err);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
   const handleSaveSource = async (payload: {
     notion_db_id: string;
     label: string;
@@ -774,6 +798,11 @@ export function SilkboundApp() {
     100,
     Math.round((stats.xp / Math.max(1, stats.xp_to_next)) * 100)
   );
+  const silkPct = Math.min(
+    100,
+    Math.round((stats.silk / Math.max(1, stats.max_silk)) * 100)
+  );
+  const canBind = stats.silk >= 50 && stats.hp < stats.max_hp;
 
   const navItems: Array<{
     id: NavTab;
@@ -873,6 +902,40 @@ export function SilkboundApp() {
                     />
                   </div>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-2" title={`Silk Spool: ${stats.silk}/${stats.max_silk} (50 Silk to Bind +1 Shell Mask)`}>
+                <span className="font-mono text-[11px] text-[#ece6d8]">
+                  SILK {stats.silk}/{stats.max_silk}
+                </span>
+                <div className="w-16 sm:w-20">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full bg-[#ece6d8] transition-all duration-500"
+                      style={{ width: `${silkPct}%` }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={globalBusy || !canBind}
+                  onClick={() => void handleBindSilk()}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] transition ${
+                    canBind
+                      ? "border-[#ece6d8]/70 bg-[#ece6d8]/15 text-[#ece6d8] shadow-[0_0_10px_rgba(236,230,216,0.2)] hover:bg-[#ece6d8]/25"
+                      : "cursor-not-allowed border-[#dcd0b8]/15 bg-[#11131a] text-[#9e9687]/60"
+                  }`}
+                  title={
+                    stats.hp >= stats.max_hp
+                      ? "Shell Masks are already full"
+                      : stats.silk < 50
+                        ? `Need 50 Silk to Bind (${stats.silk}/50)`
+                        : "Bind 50 Silk to mend +1 Shell Mask"
+                  }
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Bind
+                </button>
               </div>
             </div>
 

@@ -384,17 +384,12 @@ export function applyPomodoroCompletion(
 } {
   if (params.mode !== "focus") {
     const nextStats = { ...state.stats };
-    let hpHealed = 0;
-    if (params.mode === "long_break" && nextStats.hp < nextStats.max_hp) {
-      nextStats.hp += 1;
-      hpHealed = 1;
-    }
     const silkGain = 5;
     nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + silkGain);
     return {
       nextStats,
       nextInventory: state.inventory,
-      rewards: { xp: 0, rosaries: 0, silk: silkGain, hpHealed, appliedBuffs: [] },
+      rewards: { xp: 0, rosaries: 0, silk: silkGain, hpHealed: 0, appliedBuffs: [] },
       leveledUp: false,
       bossDamage: 0,
       nextQuestGameData: null,
@@ -415,11 +410,7 @@ export function applyPomodoroCompletion(
   nextStats.pomodoros_completed += 1;
   nextStats.focus_minutes_total += params.durationMinutes;
 
-  let hpHealed = 0;
-  if (params.durationMinutes >= 20 && nextStats.hp < nextStats.max_hp) {
-    nextStats.hp += 1;
-    hpHealed = 1;
-  }
+  const hpHealed = 0;
 
   let totalXpEarned = boosted.xp;
   let totalRosariesEarned = boosted.rosaries;
@@ -496,6 +487,36 @@ export function applyPomodoroCompletion(
     bossDamage,
     nextQuestGameData,
     bossCycleBroken,
+  };
+}
+
+export const BIND_SILK_COST = 50;
+
+export function applySilkBind(stats: PlayerStats): {
+  ok: true;
+  nextStats: PlayerStats;
+  silkSpent: number;
+  hpHealed: number;
+} | { ok: false; error: string } {
+  if (stats.hp >= stats.max_hp) {
+    return { ok: false, error: "Shell Masks are already full." };
+  }
+  if (stats.silk < BIND_SILK_COST) {
+    return {
+      ok: false,
+      error: `Not enough Silk to Bind (requires ${BIND_SILK_COST} Silk).`,
+    };
+  }
+  const nextStats: PlayerStats = {
+    ...stats,
+    silk: stats.silk - BIND_SILK_COST,
+    hp: Math.min(stats.max_hp, stats.hp + 1),
+  };
+  return {
+    ok: true,
+    nextStats,
+    silkSpent: BIND_SILK_COST,
+    hpHealed: 1,
   };
 }
 
