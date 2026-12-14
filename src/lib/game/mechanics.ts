@@ -2,6 +2,7 @@ import {
   DEFAULT_PLAYER_CONFIG,
   DEFAULT_PLAYER_INVENTORY,
   DEFAULT_PLAYER_STATS,
+  SILK_ABILITIES,
 } from "@/lib/game/defaults";
 import type {
   ActiveBuff,
@@ -14,6 +15,7 @@ import type {
   QuestRecord,
   QuestType,
   RewardCatalogItem,
+  SilkAbilityId,
 } from "@/lib/types";
 
 export function xpRequiredForLevel(level: number): number {
@@ -148,6 +150,100 @@ export function computeQuestRewards(quest: {
       typeof data.silk_reward === "number" && data.silk_reward >= 0
         ? Math.round(data.silk_reward)
         : Math.max(1, Math.round(base.silk * multiplier)),
+  };
+}
+
+function addOrExtendBuff(
+  buffs: ActiveBuff[],
+  incoming: Omit<ActiveBuff, "id">
+): ActiveBuff[] {
+  const existingIdx = buffs.findIndex((b) => b.type === incoming.type);
+  if (existingIdx !== -1) {
+    return buffs.map((b, i) =>
+      i === existingIdx
+        ? {
+            ...b,
+            label: incoming.label,
+            remaining_uses: b.remaining_uses + incoming.remaining_uses,
+            multiplier:
+              incoming.multiplier != null
+                ? Math.max(b.multiplier ?? 0, incoming.multiplier)
+                : b.multiplier,
+          }
+        : b
+    );
+  }
+  return [
+    ...buffs,
+    {
+      id: `buff-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      ...incoming,
+    },
+  ];
+}
+
+export function previewPomodoroYield(
+  state: { inventory: PlayerInventory },
+  params: {
+    mode: "focus" | "short_break" | "long_break";
+    durationMinutes: number;
+    boundQuest?: QuestRecord | null;
+  }
+): {
+  xp: number;
+  rosaries: number;
+  silk: number;
+  bossDamage: number;
+  willBreakBossCycle: boolean;
+  appliedBuffs: string[];
+} {
+  if (params.mode !== "focus") {
+    return {
+      xp: 0,
+      rosaries: 0,
+      silk: 5,
+      bossDamage: 0,
+      willBreakBossCycle: false,
+      appliedBuffs: [],
+    };
+  }
+
+  const ratio = Math.max(0.2, params.durationMinutes / 25);
+  const baseXp = Math.max(8, Math.round(30 * ratio));
+  const baseRosaries = Math.max(5, Math.round(20 * ratio));
+  const baseSilk = Math.max(6, Math.round(20 * ratio));
+
+  const boosted = consumeBoostBuffs(state.inventory.buffs, baseXp, baseRosaries);
+  let xp = boosted.xp;
+  let rosaries = boosted.rosaries;
+  let silk = baseSilk;
+  let bossDamage = 0;
+  let willBreakBossCycle = false;
+
+  if (
+    params.boundQuest &&
+    params.boundQuest.status === "active" &&
+    params.boundQuest.quest_type === "boss"
+  ) {
+    const qData = normalizeQuestGameData("boss", params.boundQuest.game_data);
+    if (typeof qData.boss_hp === "number") {
+      bossDamage = Math.max(15, Math.round(params.durationMinutes * 1.6));
+      if (qData.boss_hp - bossDamage <= 0) {
+        willBreakBossCycle = true;
+        xp += 40;
+        rosaries += 30;
+        silk += 15;
+      }
+    }
+  }
+
+  return {
+    xp,
+    rosaries,
+    silk,
+    bossDamage,
+    willBreakBossCycle,
+    appliedBuffs: boosted.appliedBuffs,
   };
 }
 
@@ -499,7 +595,7 @@ export function applySilkBind(stats: PlayerStats): {
   hpHealed: number;
 } | { ok: false; error: string } {
   if (stats.hp >= stats.max_hp) {
-    return { ok: false, error: "Shell Masks are already full." };
+    return { ok: false, error: "Vitality is already full." };
   }
   if (stats.silk < BIND_SILK_COST) {
     return {
@@ -517,6 +613,144 @@ export function applySilkBind(stats: PlayerStats): {
     nextStats,
     silkSpent: BIND_SILK_COST,
     hpHealed: 1,
+  };
+}
+
+export function applySilkAbility(
+  state: { stats: PlayerStats; inventory: PlayerInventory },
+  params: {
+    abilityId: SilkAbilityId;
+    targetQuest?: QuestRecord | null;
+    nowIso: string;
+  }
+):
+  | {
+      ok: true;
+      nextStats: PlayerStats;
+      nextInventory: PlayerInventory;
+      silkSpent: number;
+      summary: string;
+      nextQuestGameData: QuestGameData | null;
+      bossDamage: number;
+      bossCycleBroken: boolean;
+    }
+  | { ok: false; error: string } {
+  const def = SILK_ABILITIES.find((a) => a.id === params.abilityId);
+  if (!def) {
+    return { ok: false, error: "Unknown Silk ability." };
+  }
+
+  if (params.abilityId === "bind_heal") {
+    const bind = applySilkBind(state.stats);
+    if (!bind.ok) return bind;
+    return {
+      ok: true,
+      nextStats: bind.nextStats,
+      nextInventory: state.inventory,
+      silkSpent: bind.silkSpent,
+      summary: `Bound ${bind.silkSpent} Silk to restore +${bind.hpHealed} HP.`,
+      nextQuestGameData: null,
+      bossDamage: 0,
+      bossCycleBroken: false,
+    };
+  }
+
+  if (state.stats.silk < def.cost_silk) {
+    return {
+      ok: false,
+      error: `Need ${def.cost_silk} Silk for ${def.title} (${state.stats.silk}/${def.cost_silk}).`,
+    };
+  }
+
+  if (params.abilityId === "rosary_surge") {
+    const nextStats: PlayerStats = {
+      ...state.stats,
+      silk: state.stats.silk - def.cost_silk,
+    };
+    const nextBuffs = addOrExtendBuff(state.inventory.buffs, {
+      type: "rosary_boost",
+      label: def.title,
+      remaining_uses: 2,
+      multiplier: 1.35,
+    });
+    return {
+      ok: true,
+      nextStats,
+      nextInventory: { ...state.inventory, buffs: nextBuffs },
+      silkSpent: def.cost_silk,
+      summary: `${def.title} active: +35% Rosaries on your next 2 completions.`,
+      nextQuestGameData: null,
+      bossDamage: 0,
+      bossCycleBroken: false,
+    };
+  }
+
+  if (params.abilityId === "xp_surge") {
+    const nextStats: PlayerStats = {
+      ...state.stats,
+      silk: state.stats.silk - def.cost_silk,
+    };
+    const nextBuffs = addOrExtendBuff(state.inventory.buffs, {
+      type: "xp_boost",
+      label: def.title,
+      remaining_uses: 2,
+      multiplier: 1.4,
+    });
+    return {
+      ok: true,
+      nextStats,
+      nextInventory: { ...state.inventory, buffs: nextBuffs },
+      silkSpent: def.cost_silk,
+      summary: `${def.title} active: +40% XP on your next 2 completions.`,
+      nextQuestGameData: null,
+      bossDamage: 0,
+      bossCycleBroken: false,
+    };
+  }
+
+  // boss_rend
+  if (
+    !params.targetQuest ||
+    params.targetQuest.status !== "active" ||
+    params.targetQuest.quest_type !== "boss"
+  ) {
+    return {
+      ok: false,
+      error: "Select an active Boss Trial to cast Boss Rend.",
+    };
+  }
+
+  const qData = normalizeQuestGameData("boss", params.targetQuest.game_data);
+  const bossDamage = 35;
+  const remainingHp = (qData.boss_hp ?? 100) - bossDamage;
+  let nextStats: PlayerStats = {
+    ...state.stats,
+    silk: state.stats.silk - def.cost_silk,
+  };
+  let bossCycleBroken = false;
+
+  if (remainingHp <= 0) {
+    bossCycleBroken = true;
+    qData.boss_cycles_completed = (qData.boss_cycles_completed ?? 0) + 1;
+    qData.boss_hp = qData.boss_max_hp ?? 100;
+    nextStats.rosaries += 30;
+    nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + 15);
+    nextStats = applyXpAndLevelUps(nextStats, 40).nextStats;
+  } else {
+    qData.boss_hp = remainingHp;
+  }
+
+  return {
+    ok: true,
+    nextStats,
+    nextInventory: state.inventory,
+    silkSpent: def.cost_silk,
+    summary: bossCycleBroken
+      ? `Boss Rend dealt -${bossDamage} HP and broke Boss Cycle #${qData.boss_cycles_completed}! (+40 XP, +30 Rosaries)`
+      : `Boss Rend dealt -${bossDamage} HP to ${params.targetQuest.title}.`,
+    nextQuestGameData: qData,
+    bossDamage,
+    bossCycleBroken,
   };
 }
 
@@ -605,7 +839,7 @@ export function consumeInventoryEntry(
     .filter((entry) => entry.quantity > 0);
 
   const nextStats = { ...state.stats };
-  const nextBuffs = [...state.inventory.buffs];
+  let nextBuffs = [...state.inventory.buffs];
   let effectSummary = `Claimed ${item.title}.`;
 
   const eff = item.effect;
@@ -613,16 +847,14 @@ export function consumeInventoryEntry(
     nextStats.hp = nextStats.max_hp;
     effectSummary = `Restored Vitality to full (${nextStats.hp}/${nextStats.max_hp}).`;
   } else if (eff?.type === "streak_shield") {
-    nextBuffs.push({
-      id: `buff-${Date.now()}`,
+    nextBuffs = addOrExtendBuff(nextBuffs, {
       type: "streak_shield",
       label: item.title,
       remaining_uses: eff.value ?? 1,
     });
     effectSummary = "Aegis Charm equipped: next overdue penalty or streak break will be absorbed.";
   } else if (eff?.type === "rosary_boost") {
-    nextBuffs.push({
-      id: `buff-${Date.now()}`,
+    nextBuffs = addOrExtendBuff(nextBuffs, {
       type: "rosary_boost",
       label: item.title,
       remaining_uses: eff.value ?? 3,
@@ -630,8 +862,7 @@ export function consumeInventoryEntry(
     });
     effectSummary = "Gilded Brooch equipped: +35% Rosaries for next 3 completions.";
   } else if (eff?.type === "xp_boost") {
-    nextBuffs.push({
-      id: `buff-${Date.now()}`,
+    nextBuffs = addOrExtendBuff(nextBuffs, {
       type: "xp_boost",
       label: item.title,
       remaining_uses: eff.value ?? 3,

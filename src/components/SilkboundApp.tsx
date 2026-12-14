@@ -26,6 +26,7 @@ import type {
   PlayerStateRecord,
   QuestRecord,
   QuestType,
+  SilkAbilityId,
 } from "@/lib/types";
 
 type NavTab = "wishboard" | "loom" | "shrine" | "chronicle";
@@ -725,12 +726,46 @@ export function SilkboundApp() {
       setPlayerState(res.playerState);
       pushToast(
         "Silk Bound",
-        `+${res.hpHealed} Shell Mask (-${res.silkSpent} Silk)`,
+        `+${res.hpHealed} Vitality (-${res.silkSpent} Silk)`,
         "cyan"
       );
       await loadBootstrap();
     } catch (err) {
       handleActionError("Could Not Bind Silk", err);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleCastSilkAbility = async (
+    abilityId: SilkAbilityId,
+    questId?: string | null
+  ) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        targetQuest: QuestRecord | null;
+        silkSpent: number;
+        summary: string;
+        bossDamage: number;
+        bossCycleBroken: boolean;
+      }>("/api/ui/silk", {
+        method: "POST",
+        body: JSON.stringify({
+          ability_id: abilityId,
+          ...(questId ? { quest_id: questId } : {}),
+        }),
+      });
+      setPlayerState(res.playerState);
+      pushToast(
+        res.bossCycleBroken ? "Boss Cycle Broken!" : "Silk Woven",
+        res.summary,
+        res.bossCycleBroken ? "gold" : "cyan"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Cast Silk Art", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -904,7 +939,7 @@ export function SilkboundApp() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2" title={`Silk Spool: ${stats.silk}/${stats.max_silk} (50 Silk to Bind +1 Shell Mask)`}>
+              <div className="flex items-center gap-2" title={`Silk Spool: ${stats.silk}/${stats.max_silk} (50 Silk to Bind +1 HP)`}>
                 <span className="font-mono text-[11px] text-[#ece6d8]">
                   SILK {stats.silk}/{stats.max_silk}
                 </span>
@@ -927,10 +962,10 @@ export function SilkboundApp() {
                   }`}
                   title={
                     stats.hp >= stats.max_hp
-                      ? "Shell Masks are already full"
+                      ? "Vitality is already full"
                       : stats.silk < 50
                         ? `Need 50 Silk to Bind (${stats.silk}/50)`
-                        : "Bind 50 Silk to mend +1 Shell Mask"
+                        : "Bind 50 Silk to mend +1 HP"
                   }
                 >
                   <Sparkles className="h-3 w-3" />
@@ -1074,7 +1109,7 @@ export function SilkboundApp() {
               customMinutes={customMinutes}
               boundQuestId={boundQuestId}
               activeQuests={activeQuests}
-              config={playerState.config}
+              playerState={playerState}
               soundEnabled={soundEnabled}
               busy={globalBusy}
               onSelectMode={handleSelectPomoMode}
@@ -1084,6 +1119,7 @@ export function SilkboundApp() {
               onStart={handleStartPomodoro}
               onComplete={handleCompletePomodoro}
               onCancel={handleCancelPomodoro}
+              onCastSilkAbility={handleCastSilkAbility}
             />
           )}
 

@@ -3,7 +3,35 @@ import type {
   PlayerInventory,
   PlayerStats,
   RewardCatalogItem,
+  SilkAbilityDef,
 } from "@/lib/types";
+
+export const SILK_ABILITIES: SilkAbilityDef[] = [
+  {
+    id: "bind_heal",
+    title: "Bind Vitality",
+    description: "Mend +1 HP when below max Vitality.",
+    cost_silk: 50,
+  },
+  {
+    id: "rosary_surge",
+    title: "Rosary Surge",
+    description: "+35% Rosaries on your next 2 quest or Focus completions.",
+    cost_silk: 40,
+  },
+  {
+    id: "xp_surge",
+    title: "Insight Surge",
+    description: "+40% XP on your next 2 quest or Focus completions.",
+    cost_silk: 40,
+  },
+  {
+    id: "boss_rend",
+    title: "Boss Rend",
+    description: "Deal 35 HP damage directly to an active Boss Trial.",
+    cost_silk: 60,
+  },
+];
 
 export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   {

@@ -3,6 +3,7 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  applySilkAbility,
   applySilkBind,
   buildResetStats,
   buildRewardEffect,
@@ -29,6 +30,7 @@ import type {
   QuestStatus,
   QuestType,
   RewardCatalogItem,
+  SilkAbilityId,
 } from "@/lib/types";
 
 export class ServiceError extends Error {
@@ -1668,5 +1670,78 @@ export async function bindSilk(actor: EventActor): Promise<{
     playerState: saved,
     silkSpent: outcome.silkSpent,
     hpHealed: outcome.hpHealed,
+  };
+}
+
+export async function castSilkAbility(
+  input: {
+    ability_id: SilkAbilityId;
+    quest_id?: string | null;
+  },
+  actor: EventActor
+): Promise<{
+  playerState: PlayerStateRecord;
+  targetQuest: QuestRecord | null;
+  silkSpent: number;
+  summary: string;
+  bossDamage: number;
+  bossCycleBroken: boolean;
+}> {
+  const current = await ensurePlayerState();
+  let targetQuest = input.quest_id ? await getQuestById(input.quest_id) : null;
+  const nowIso = new Date().toISOString();
+
+  const outcome = applySilkAbility(
+    { stats: current.stats, inventory: current.inventory },
+    {
+      abilityId: input.ability_id,
+      targetQuest,
+      nowIso,
+    }
+  );
+
+  if (!outcome.ok) {
+    throw new ServiceError(outcome.error, 400);
+  }
+
+  const saved = await savePlayerState(current.id, {
+    stats: outcome.nextStats,
+    inventory: outcome.nextInventory,
+    config: current.config,
+  });
+
+  if (targetQuest && outcome.nextQuestGameData) {
+    const supabase = getSupabaseAdmin();
+    const { data: updatedQ } = await supabase
+      .from("quests")
+      .update({ game_data: outcome.nextQuestGameData })
+      .eq("id", targetQuest.id)
+      .select("*")
+      .single();
+    if (updatedQ) {
+      targetQuest = updatedQ as QuestRecord;
+    }
+  }
+
+  await appendEvent({
+    eventType: "silk_ability_cast",
+    actor,
+    questId: targetQuest?.id ?? null,
+    payload: {
+      ability_id: input.ability_id,
+      silk_spent: outcome.silkSpent,
+      summary: outcome.summary,
+      boss_damage: outcome.bossDamage,
+      boss_cycle_broken: outcome.bossCycleBroken,
+    },
+  });
+
+  return {
+    playerState: saved,
+    targetQuest,
+    silkSpent: outcome.silkSpent,
+    summary: outcome.summary,
+    bossDamage: outcome.bossDamage,
+    bossCycleBroken: outcome.bossCycleBroken,
   };
 }

@@ -51,15 +51,18 @@ Base rewards at **2★ (`1.00x`)**:
   - Lv 1–2: **Apprentice** · Lv 3–5: **Wayfarer** · Lv 6–9: **Vanguard** · Lv 10–14: **Ascendant** · Lv 15+: **Sovereign**
 - **Vitality (`HP`) Depletion:** Starts at `5/5`. If `hp <= 0`, you enter recovery: `15%` of your `rosaries` are lost and `hp` resets to `max(2, floor(max_hp / 2))`.
 - **Rosaries:** Spendable currency used in the **Reward Shrine**.
-- **Silk:** Stored Focus Charge meter (`0` to `max_silk` = `100`) earned from quests and Loom cycles and refilled on level-up (currently tracked as a stat rather than spent on abilities).
+- **Silk & Silk Arts:** Focus Charge meter (`0` to `max_silk` = `100`) earned from quests and Loom cycles and refilled on level-up. Spend Silk in the HUD or **Loom → Silk Arts** (or `POST /api/agent/silk`):
+  - **Bind Vitality (`50 Silk`):** Restore `+1 HP` when below `max_hp` (also available via `POST /api/agent/bind`).
+  - **Rosary Surge (`40 Silk`):** Grants `+35% Rosaries` on your next 2 quest or Focus completions.
+  - **Insight Surge (`40 Silk`):** Grants `+40% XP` on your next 2 quest or Focus completions.
+  - **Boss Rend (`60 Silk`):** Deals `35 HP` damage directly to an active Boss Trial (triggering a Boss Cycle Break if depleted).
 
 ### Loom (Pomodoro Focus Timer)
 - **Server-Persisted Timer:** Starting a session records `active_pomodoro` (`mode`, `duration_minutes`, `started_at`, `ends_at`, optional `quest_id`) in `player_state.config` so timers survive page reloads and device switches.
-- **Focus Rewards** (scaled by `durationMinutes / 25`):
-  - `max(8, round(30 × ratio))` XP, `max(5, round(20 × ratio))` Rosaries, and `max(6, round(20 × ratio))` Silk.
-  - Restores `+1 HP` if `durationMinutes >= 20` and `hp < max_hp`.
+- **Focus Rewards** (scaled by `durationMinutes / 25`, accurately previewed in **Projected Yield** including active buffs and upcoming Boss Cycle Break bonuses):
+  - `max(8, round(30 × ratio))` XP, `max(5, round(20 × ratio))` Rosaries, and `max(6, round(20 × ratio))` Silk (HP healing uses Silk Bind / consumables rather than passive timer completion).
   - **Bound Quest Work Log:** Increments `game_data.pomodoro_sessions_completed`, `game_data.pomodoro_minutes_logged`, and appends a timestamped entry to `game_data.work_log` (expandable directly on each task card), plus logs a `pomodoro_completed` event with `quest_id` in `event_log`. For `boss` quests, deals `max(15, round(durationMinutes × 1.6))` Boss HP damage (`40` damage per 25m session).
-- **Breaks:** Short breaks grant `+5 Silk`; Long breaks grant `+5 Silk` and heal `+1 HP`.
+- **Breaks:** Short and Long breaks grant `+5 Silk`.
 
 ### Reward Shrine & Satchel
 - **Manageable Catalog:** Add custom rewards (**Forge Reward**), edit existing titles/costs/categories/effects/icons, or delete rewards (**Manage** toggle in UI or `/api/agent/rewards*`).
@@ -136,5 +139,7 @@ Authenticate all requests with `Authorization: Bearer <HERMES_API_KEY>`. All end
 - `POST /api/agent/sync/notion` — Manual incremental pull + prune + pending push retry
 - `GET /api/agent/sources` | `POST /api/agent/sources`
 - `POST /api/agent/tick` — Daily reset, streak check, and overdue check
+- `POST /api/agent/bind` — Spend 50 Silk to mend `+1 HP`
+- `POST /api/agent/silk` — Cast any Silk Art (`{ ability_id, quest_id? }`)
 - `POST /api/agent/freeze` — Toggle Vacation/Freeze Mode (`{ enabled, reason?, until? }`)
 - `GET /api/agent/events` — Recent `event_log` rows (`limit`, `since`)

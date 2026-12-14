@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   CheckCircle2,
   Flame,
@@ -11,16 +11,20 @@ import {
   Swords,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react";
 import {
   CardCornerFlourishes,
   FiligreeDivider,
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
+import { SILK_ABILITIES } from "@/lib/game/defaults";
+import { previewPomodoroYield } from "@/lib/game/mechanics";
 import type {
   ActivePomodoroState,
-  PlayerConfig,
+  PlayerStateRecord,
   QuestRecord,
+  SilkAbilityId,
 } from "@/lib/types";
 
 interface LoomPomodoroTabProps {
@@ -30,7 +34,7 @@ interface LoomPomodoroTabProps {
   customMinutes: number;
   boundQuestId: string;
   activeQuests: QuestRecord[];
-  config: PlayerConfig;
+  playerState: PlayerStateRecord;
   soundEnabled: boolean;
   busy: boolean;
   onSelectMode: (mode: "focus" | "short_break" | "long_break") => void;
@@ -40,6 +44,7 @@ interface LoomPomodoroTabProps {
   onStart: () => void;
   onComplete: () => void;
   onCancel: () => void;
+  onCastSilkAbility: (abilityId: SilkAbilityId, questId?: string | null) => Promise<void>;
 }
 
 function formatClock(totalSeconds: number): string {
@@ -56,7 +61,7 @@ export function LoomPomodoroTab({
   customMinutes,
   boundQuestId,
   activeQuests,
-  config,
+  playerState,
   soundEnabled,
   busy,
   onSelectMode,
@@ -66,7 +71,9 @@ export function LoomPomodoroTab({
   onStart,
   onComplete,
   onCancel,
+  onCastSilkAbility,
 }: LoomPomodoroTabProps) {
+  const { stats, inventory, config } = playerState;
   const effectiveMode = activePomodoro?.mode ?? selectedMode;
   const effectiveDuration =
     activePomodoro?.duration_minutes ?? customMinutes;
@@ -88,30 +95,39 @@ export function LoomPomodoroTab({
     return activeQuests.find((q) => q.id === targetId) ?? null;
   }, [activePomodoro, boundQuestId, activeQuests]);
 
-  const previewYield = useMemo(() => {
-    if (effectiveMode !== "focus") {
-      return {
-        xp: 0,
-        rosaries: 0,
-        silk: 5,
-        heal: effectiveMode === "long_break" ? 1 : 0,
-        bossDmg: 0,
-      };
+  const activeBosses = useMemo(
+    () => activeQuests.filter((q) => q.quest_type === "boss"),
+    [activeQuests]
+  );
+
+  const [rendBossId, setRendBossId] = useState<string>("");
+  const targetBossForRend = useMemo(() => {
+    if (boundQuest?.quest_type === "boss") return boundQuest;
+    if (rendBossId) {
+      const found = activeBosses.find((b) => b.id === rendBossId);
+      if (found) return found;
     }
-    const ratio = Math.max(0.2, effectiveDuration / 25);
-    return {
-      xp: Math.max(8, Math.round(30 * ratio)),
-      rosaries: Math.max(5, Math.round(20 * ratio)),
-      silk: Math.max(6, Math.round(20 * ratio)),
-      heal: effectiveDuration >= 20 ? 1 : 0,
-      bossDmg:
-        boundQuest?.quest_type === "boss"
-          ? Math.max(15, Math.round(effectiveDuration * 1.6))
-          : 0,
-    };
-  }, [effectiveMode, effectiveDuration, boundQuest]);
+    return activeBosses[0] ?? null;
+  }, [boundQuest, rendBossId, activeBosses]);
+
+  const previewYield = useMemo(
+    () =>
+      previewPomodoroYield(
+        { inventory },
+        {
+          mode: effectiveMode,
+          durationMinutes: effectiveDuration,
+          boundQuest,
+        }
+      ),
+    [inventory, effectiveMode, effectiveDuration, boundQuest]
+  );
 
   const isFocus = effectiveMode === "focus";
+  const silkPct = Math.min(
+    100,
+    Math.round((stats.silk / Math.max(1, stats.max_silk)) * 100)
+  );
 
   return (
     <div className="space-y-5">
@@ -121,7 +137,7 @@ export function LoomPomodoroTab({
             Loom
           </h1>
           <p className="text-xs text-[#9e9687]">
-            Complete focus cycles to earn Rosaries, restore Vitality, and reduce Boss HP.
+            Complete focus cycles to earn XP, Rosaries, and Silk—then spend Silk to heal or surge payouts.
           </p>
         </div>
         <button
@@ -320,7 +336,7 @@ export function LoomPomodoroTab({
           </div>
         </div>
 
-        {/* Right Side: Quest Binding & Yield Preview */}
+        {/* Right Side: Quest Binding, Projected Yield, & Silk Arts */}
         <div className="space-y-4 lg:col-span-5">
           <div className="silk-card rounded-md p-5">
             <CardCornerFlourishes />
@@ -373,11 +389,19 @@ export function LoomPomodoroTab({
             )}
           </div>
 
+          {/* Projected Yield */}
           <div className="silk-card rounded-md p-5">
             <CardCornerFlourishes />
-            <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#ece6d8]">
-              Projected Yield
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#ece6d8]">
+                Projected Yield
+              </h2>
+              {previewYield.willBreakBossCycle && (
+                <span className="rounded border border-[#d9a648]/50 bg-[#d9a648]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#f2cb79]">
+                  +Cycle Break Bonus
+                </span>
+              )}
+            </div>
             <FiligreeDivider className="my-3" />
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
@@ -393,29 +417,137 @@ export function LoomPomodoroTab({
                 </div>
               </div>
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
-                <div className="text-[10px] uppercase text-[#9e9687]">Focus Charge</div>
+                <div className="text-[10px] uppercase text-[#9e9687]">Silk Charge</div>
                 <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#ece6d8]">
                   <Flame className="h-3.5 w-3.5 text-[#e45063]" />+{previewYield.silk}
                 </div>
               </div>
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
                 <div className="text-[10px] uppercase text-[#9e9687]">
-                  {previewYield.bossDmg > 0 ? "Boss Strike" : "Vitality"}
+                  {previewYield.bossDamage > 0 ? "Boss Strike" : "Silk Pool"}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#82d9ad]">
-                  {previewYield.bossDmg > 0 ? (
+                <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold">
+                  {previewYield.bossDamage > 0 ? (
                     <>
                       <Swords className="h-3.5 w-3.5 text-[#f2cb79]" />
-                      <span className="text-[#f2cb79]">-{previewYield.bossDmg} HP</span>
+                      <span className="text-[#f2cb79]">-{previewYield.bossDamage} HP</span>
                     </>
                   ) : (
-                    <>
-                      <Heart className="h-3.5 w-3.5" />
-                      {previewYield.heal > 0 ? "+1 HP" : "—"}
-                    </>
+                    <span className="text-[#9e9687]">
+                      {stats.silk}/{stats.max_silk}
+                    </span>
                   )}
                 </div>
               </div>
+            </div>
+            {previewYield.appliedBuffs.length > 0 && (
+              <p className="mt-2.5 font-mono text-[10px] text-[#7ecad6]">
+                Boosted by: {previewYield.appliedBuffs.join(", ")}
+              </p>
+            )}
+          </div>
+
+          {/* Silk Arts Panel */}
+          <div className="silk-card rounded-md p-5">
+            <CardCornerFlourishes />
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#ece6d8]">
+                Silk Arts
+              </h2>
+              <span className="font-mono text-xs text-[#ece6d8]">
+                {stats.silk} / {stats.max_silk} Silk
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/70">
+              <div
+                className="h-full bg-[#ece6d8] transition-all duration-500"
+                style={{ width: `${silkPct}%` }}
+              />
+            </div>
+
+            {inventory.buffs.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {inventory.buffs.map((b) => (
+                  <span
+                    key={b.id}
+                    className="rounded border border-[#7ecad6]/40 bg-[#7ecad6]/10 px-2 py-0.5 font-mono text-[10px] text-[#a6dee7]"
+                  >
+                    {b.label} ({b.remaining_uses} left)
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-3 space-y-2">
+              {SILK_ABILITIES.map((ability) => {
+                const isBind = ability.id === "bind_heal";
+                const isRend = ability.id === "boss_rend";
+                const hpFull = stats.hp >= stats.max_hp;
+                const noBoss = isRend && !targetBossForRend;
+                const lacksSilk = stats.silk < ability.cost_silk;
+                const disabled =
+                  busy || lacksSilk || (isBind && hpFull) || noBoss;
+
+                const Icon = isBind
+                  ? Heart
+                  : ability.id === "rosary_surge"
+                    ? RosaryIcon
+                    : isRend
+                      ? Swords
+                      : Zap;
+
+                return (
+                  <div
+                    key={ability.id}
+                    className="flex flex-col gap-2 rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/80 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#ece6d8]">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-[#7ecad6]" />
+                          <span>{ability.title}</span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#9e9687]">
+                          {ability.description}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() =>
+                          void onCastSilkAbility(
+                            ability.id,
+                            isRend ? targetBossForRend?.id ?? null : null
+                          )
+                        }
+                        className={`shrink-0 rounded border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition ${
+                          !disabled
+                            ? "border-[#ece6d8]/55 bg-[#ece6d8]/15 text-[#ece6d8] hover:bg-[#ece6d8]/25"
+                            : "cursor-not-allowed border-[#dcd0b8]/10 bg-white/5 text-[#656058]"
+                        }`}
+                      >
+                        {ability.cost_silk} Silk
+                      </button>
+                    </div>
+
+                    {isRend && activeBosses.length > 0 && boundQuest?.quest_type !== "boss" && (
+                      <select
+                        value={targetBossForRend?.id ?? ""}
+                        onChange={(e) => setRendBossId(e.target.value)}
+                        className="w-full rounded border border-[#dcd0b8]/15 bg-[#11131a] px-2 py-1 text-[11px] text-[#9e9687] focus:border-[#d9a648] focus:outline-none"
+                      >
+                        {activeBosses.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            Target: {b.title} ({b.game_data?.boss_hp ?? 0}/
+                            {b.game_data?.boss_max_hp ?? 100} HP)
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

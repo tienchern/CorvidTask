@@ -131,6 +131,15 @@ export interface InventoryEntry {
   effect?: RewardEffect;
 }
 
+export type SilkAbilityId = "bind_heal" | "rosary_surge" | "xp_surge" | "boss_rend";
+
+export interface SilkAbilityDef {
+  id: SilkAbilityId;
+  title: string;
+  description: string;
+  cost_silk: number;
+}
+
 export interface ActiveBuff {
   id: string;
   type: "streak_shield" | "rosary_boost" | "xp_boost";

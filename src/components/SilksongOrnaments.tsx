@@ -41,30 +41,24 @@ export function ShellMasks({
         return (
           <svg
             key={i}
-            width="14"
+            width="12"
             height="16"
-            viewBox="0 0 14 16"
+            viewBox="0 0 12 16"
             fill="none"
             className={`transition-all duration-300 ${
               filled
                 ? "text-[#ece6d8] drop-shadow-[0_0_5px_rgba(236,230,216,0.28)]"
-                : "text-[#58534c]/55"
+                : "text-[#dcd0b8]/25"
             }`}
           >
-            {/* Neutral faceted vitality gem / ward */}
+            {/* Simple elongated diamond vitality pip */}
             <path
-              d="M7 1.2L12.2 5.2L10.4 13.4L7 14.8L3.6 13.4L1.8 5.2L7 1.2Z"
-              fill={filled ? "currentColor" : "rgba(20, 23, 33, 0.7)"}
+              d="M6 1.2L10.4 6.2L6 14.8L1.6 6.2L6 1.2Z"
+              fill={filled ? "currentColor" : "transparent"}
               stroke="currentColor"
-              strokeWidth="1.25"
+              strokeWidth="1.2"
               strokeLinejoin="round"
             />
-            {filled && (
-              <path
-                d="M7 3.2L9.4 5.8L7 12.2L4.6 5.8L7 3.2Z"
-                fill="rgba(201, 56, 74, 0.35)"
-              />
-            )}
           </svg>
         );
       })}
