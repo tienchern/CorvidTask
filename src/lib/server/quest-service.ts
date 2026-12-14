@@ -7,6 +7,7 @@ import {
   applySilkBind,
   buildResetStats,
   buildRewardEffect,
+  collectDueRecurringQuests,
   consumeInventoryEntry,
   deepMergeRecord,
   deleteRewardFromCatalogList,
@@ -15,6 +16,7 @@ import {
   redeemRewardFromCatalog,
   updateRewardInCatalogList,
 } from "@/lib/game/mechanics";
+import { computeNextRecurrenceAt } from "@/lib/game/recurrence";
 import { createNotionPage, updateNotionPage } from "@/lib/notion/client";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type {
@@ -398,13 +400,42 @@ export async function updateQuest(
   }
 
   const nextType = patch.quest_type ?? existing.quest_type;
-  const mergedGameData =
+  let mergedGameData =
     patch.game_data !== undefined || patch.quest_type !== undefined
       ? normalizeQuestGameData(nextType, {
           ...existing.game_data,
           ...(patch.game_data ?? {}),
         })
-      : existing.game_data;
+      : { ...existing.game_data };
+
+  const resultingStatus = patch.status ?? existing.status;
+  if (patch.status === "active") {
+    mergedGameData = {
+      ...mergedGameData,
+      next_recurrence_at: null,
+      overdue_penalized_at: null,
+    };
+  } else if (
+    resultingStatus === "completed" &&
+    nextType === "daily" &&
+    existing.source === "native" &&
+    (patch.game_data !== undefined || patch.quest_type !== undefined)
+  ) {
+    if (mergedGameData.recurrence?.enabled) {
+      mergedGameData = {
+        ...mergedGameData,
+        next_recurrence_at: computeNextRecurrenceAt(
+          existing.completed_at ?? new Date().toISOString(),
+          mergedGameData.recurrence
+        ),
+      };
+    } else if (mergedGameData.recurrence && !mergedGameData.recurrence.enabled) {
+      mergedGameData = {
+        ...mergedGameData,
+        next_recurrence_at: null,
+      };
+    }
+  }
 
   const updateFields: Record<string, unknown> = {};
   if (patch.title !== undefined) updateFields.title = patch.title.trim();
@@ -412,7 +443,11 @@ export async function updateQuest(
   if (patch.due_at !== undefined) updateFields.due_at = patch.due_at;
   if (patch.tags !== undefined) updateFields.tags = patch.tags;
   if (patch.quest_type !== undefined) updateFields.quest_type = patch.quest_type;
-  if (patch.game_data !== undefined || patch.quest_type !== undefined) {
+  if (
+    patch.game_data !== undefined ||
+    patch.quest_type !== undefined ||
+    patch.status === "active"
+  ) {
     updateFields.game_data = mergedGameData;
   }
   if (patch.status !== undefined) {
@@ -493,6 +528,16 @@ export async function completeQuest(
   const nextGameData: QuestGameData = { ...existing.game_data };
   if (existing.quest_type === "boss" && typeof nextGameData.boss_hp === "number") {
     nextGameData.boss_hp = 0;
+  }
+  if (existing.quest_type === "daily" && existing.source === "native") {
+    if (nextGameData.recurrence?.enabled) {
+      nextGameData.next_recurrence_at = computeNextRecurrenceAt(
+        nowIso,
+        nextGameData.recurrence
+      );
+    } else if (nextGameData.recurrence) {
+      nextGameData.next_recurrence_at = null;
+    }
   }
 
   const supabase = getSupabaseAdmin();
@@ -1045,11 +1090,16 @@ export async function runEngineTick(actor: EventActor) {
       .eq("id", upd.id);
   }
 
-  if (tick.dailyQuestResets.length > 0) {
+  for (const upd of tick.dailyQuestResetUpdates) {
     await supabase
       .from("quests")
-      .update({ status: "active", completed_at: null })
-      .in("id", tick.dailyQuestResets);
+      .update({
+        status: "active",
+        completed_at: null,
+        game_data: upd.game_data,
+        ...(upd.due_at !== undefined ? { due_at: upd.due_at } : {}),
+      })
+      .eq("id", upd.id);
   }
 
   const savedPlayer = await savePlayerState(playerState.id, {
@@ -1071,6 +1121,59 @@ export async function runEngineTick(actor: EventActor) {
     playerState: savedPlayer,
     summary: tick.summary,
   };
+}
+
+export async function processDueRecurringQuests(
+  existingPlayerState?: PlayerStateRecord
+): Promise<number> {
+  const playerState = existingPlayerState ?? (await ensurePlayerState());
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  const freeze = playerState.config.freeze_mode;
+  if (freeze.enabled) {
+    const untilMs = freeze.until ? Date.parse(freeze.until) : NaN;
+    if (!freeze.until || Number.isNaN(untilMs) || untilMs > nowMs) {
+      return 0;
+    }
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: rows, error } = await supabase
+    .from("quests")
+    .select("*")
+    .eq("source", "native")
+    .eq("quest_type", "daily")
+    .eq("status", "completed");
+
+  if (error || !rows || rows.length === 0) {
+    return 0;
+  }
+
+  const updates = collectDueRecurringQuests(rows as QuestRecord[], nowIso, {
+    includeLegacyOnNewDay: false,
+  });
+
+  if (updates.length === 0) return 0;
+
+  for (const upd of updates) {
+    await supabase
+      .from("quests")
+      .update({
+        status: "active",
+        completed_at: null,
+        game_data: upd.game_data,
+        ...(upd.due_at !== undefined ? { due_at: upd.due_at } : {}),
+      })
+      .eq("id", upd.id);
+  }
+
+  await appendEvent({
+    eventType: "dailies_recurred",
+    actor: "sync",
+    payload: { count: updates.length, quest_ids: updates.map((u) => u.id) },
+  });
+
+  return updates.length;
 }
 
 export async function setFreezeMode(

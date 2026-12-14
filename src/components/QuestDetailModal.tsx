@@ -12,6 +12,7 @@ import {
   Link2,
   ListChecks,
   Pencil,
+  Repeat,
   RotateCcw,
   Skull,
   Swords,
@@ -25,6 +26,7 @@ import {
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
 import { computeQuestRewards } from "@/lib/game/mechanics";
+import { formatRecurrenceSummary } from "@/lib/game/recurrence";
 import type { QuestRecord } from "@/lib/types";
 
 interface QuestDetailModalProps {
@@ -252,6 +254,28 @@ export function QuestDetailModal({
               </div>
             )}
           </div>
+
+          {/* Daily Recurrence Schedule */}
+          {quest.quest_type === "daily" && (
+            <div className="rounded border border-[#7ecad6]/25 bg-[#0b0d13]/75 px-3 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#7ecad6]">
+                  <Repeat className="h-3.5 w-3.5" />
+                  {formatRecurrenceSummary(quest.game_data?.recurrence)}
+                </span>
+                {quest.game_data?.recurrence?.timezone && (
+                  <span className="font-mono text-[10px] text-[#9e9687]">
+                    {quest.game_data.recurrence.timezone}
+                  </span>
+                )}
+              </div>
+              {quest.status === "completed" && quest.game_data?.next_recurrence_at && (
+                <p className="mt-1 font-mono text-[11px] text-[#9e9687]">
+                  Next reset: {new Date(quest.game_data.next_recurrence_at).toLocaleString()}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Boss HP & Subtasks */}
           {isBoss && (

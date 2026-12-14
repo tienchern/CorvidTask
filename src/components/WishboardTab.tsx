@@ -9,6 +9,7 @@ import {
   ListChecks,
   Plus,
   RefreshCw,
+  Repeat,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -24,6 +25,7 @@ import {
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
 import { computeQuestRewards } from "@/lib/game/mechanics";
+import { formatRecurrenceSummary } from "@/lib/game/recurrence";
 import {
   countCustomSortControls,
   DEFAULT_WISHBOARD_SORT,
@@ -465,6 +467,12 @@ export function WishboardTab({
 
                   {/* Compact Meta Line */}
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    {q.quest_type === "daily" && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]/90">
+                        <Repeat className="h-3 w-3" />
+                        {formatRecurrenceSummary(q.game_data?.recurrence, true)}
+                      </span>
+                    )}
                     {q.due_at && (
                       <span
                         className={`inline-flex items-center gap-1 font-mono ${

@@ -4,6 +4,11 @@ import {
   DEFAULT_PLAYER_STATS,
   SILK_ABILITIES,
 } from "@/lib/game/defaults";
+import {
+  advanceRecurringDueAt,
+  computeNextRecurrenceAt,
+  normalizeRecurrence,
+} from "@/lib/game/recurrence";
 import type {
   ActiveBuff,
   InventoryEntry,
@@ -103,9 +108,85 @@ export function normalizeQuestGameData(
         Math.round(Number(next.boss_cycles_completed) || 0)
       );
     }
+  } else if (questType === "daily") {
+    if (next.recurrence) {
+      next.recurrence = normalizeRecurrence(next.recurrence);
+    }
+  } else {
+    if ("next_recurrence_at" in next) {
+      delete next.next_recurrence_at;
+    }
   }
 
   return next;
+}
+
+export interface RecurringQuestResetUpdate {
+  id: string;
+  due_at?: string | null;
+  game_data: QuestGameData;
+}
+
+export function collectDueRecurringQuests(
+  quests: QuestRecord[],
+  nowIso: string,
+  options?: { includeLegacyOnNewDay?: boolean }
+): RecurringQuestResetUpdate[] {
+  const nowMs = Date.parse(nowIso);
+  if (Number.isNaN(nowMs)) return [];
+  const today = toUtcDateKey(nowIso);
+  const updates: RecurringQuestResetUpdate[] = [];
+
+  for (const q of quests) {
+    if (
+      q.source !== "native" ||
+      q.quest_type !== "daily" ||
+      q.status !== "completed"
+    ) {
+      continue;
+    }
+
+    const rec = q.game_data?.recurrence;
+    if (rec) {
+      if (!rec.enabled) continue;
+      const nextAt =
+        typeof q.game_data?.next_recurrence_at === "string" &&
+        q.game_data.next_recurrence_at
+          ? q.game_data.next_recurrence_at
+          : computeNextRecurrenceAt(q.completed_at ?? nowIso, rec);
+      if (!nextAt) continue;
+      const nextMs = Date.parse(nextAt);
+      if (Number.isNaN(nextMs) || nextMs > nowMs) continue;
+
+      const nextDueAt = q.due_at
+        ? advanceRecurringDueAt(q.due_at, nextAt, rec)
+        : undefined;
+      updates.push({
+        id: q.id,
+        ...(nextDueAt !== undefined ? { due_at: nextDueAt } : {}),
+        game_data: {
+          ...q.game_data,
+          next_recurrence_at: null,
+          overdue_penalized_at: null,
+          last_recurred_at: nowIso,
+        },
+      });
+    } else if (
+      options?.includeLegacyOnNewDay &&
+      (!q.completed_at || toUtcDateKey(q.completed_at) < today)
+    ) {
+      updates.push({
+        id: q.id,
+        game_data: {
+          ...q.game_data,
+          overdue_penalized_at: null,
+          last_recurred_at: nowIso,
+        },
+      });
+    }
+  }
+
+  return updates;
 }
 
 export const DIFFICULTY_MULTIPLIERS: Record<number, number> = {
@@ -894,6 +975,7 @@ export function applyEngineTick(
   nextFreezeMode: PlayerConfig["freeze_mode"];
   overdueQuestUpdates: Array<{ id: string; game_data: QuestGameData }>;
   dailyQuestResets: string[];
+  dailyQuestResetUpdates: RecurringQuestResetUpdate[];
   summary: {
     frozen: boolean;
     auto_unfrozen: boolean;
@@ -948,6 +1030,7 @@ export function applyEngineTick(
       nextFreezeMode,
       overdueQuestUpdates: [],
       dailyQuestResets: [],
+      dailyQuestResetUpdates: [],
       summary: {
         frozen: true,
         auto_unfrozen: false,
@@ -964,10 +1047,10 @@ export function applyEngineTick(
   let shieldedPenalties = 0;
   let streakBroken = false;
   const overdueQuestUpdates: Array<{ id: string; game_data: QuestGameData }> = [];
-  const dailyQuestResets: string[] = [];
 
   // 1. Check daily reset & streak continuity
-  if (nextStats.last_daily_reset_date !== today) {
+  const isNewUtcDay = nextStats.last_daily_reset_date !== today;
+  if (isNewUtcDay) {
     if (
       nextStats.last_active_date &&
       nextStats.last_active_date !== today &&
@@ -990,19 +1073,13 @@ export function applyEngineTick(
       }
     }
 
-    for (const q of quests) {
-      if (
-        q.source === "native" &&
-        q.quest_type === "daily" &&
-        q.status === "completed" &&
-        (!q.completed_at || toUtcDateKey(q.completed_at) < today)
-      ) {
-        dailyQuestResets.push(q.id);
-      }
-    }
-
     nextStats.last_daily_reset_date = today;
   }
+
+  const dailyQuestResetUpdates = collectDueRecurringQuests(quests, nowIso, {
+    includeLegacyOnNewDay: isNewUtcDay,
+  });
+  const dailyQuestResets = dailyQuestResetUpdates.map((u) => u.id);
 
   // 2. Check newly overdue active quests (idempotent via game_data.overdue_penalized_at)
   const penalty = Math.max(0, state.config.overdue_hp_penalty ?? 1);
@@ -1038,6 +1115,7 @@ export function applyEngineTick(
     nextFreezeMode,
     overdueQuestUpdates,
     dailyQuestResets,
+    dailyQuestResetUpdates,
     summary: {
       frozen: false,
       auto_unfrozen: autoUnfrozen,

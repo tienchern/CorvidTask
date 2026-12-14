@@ -2,6 +2,18 @@ export type QuestSource = "notion" | "native";
 export type QuestStatus = "active" | "completed" | "failed" | "archived";
 export type QuestType = "main" | "side" | "daily" | "boss" | string;
 export type EventActor = "user" | "hermes" | "sync" | "cron";
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly";
+
+export interface QuestRecurrence {
+  enabled: boolean;
+  frequency: RecurrenceFrequency;
+  interval: number;
+  days_of_week?: number[]; // 0 (Sun) - 6 (Sat)
+  day_of_month?: number; // 1 - 31
+  reset_time: string; // "HH:MM" (24h local time)
+  timezone?: string;
+  tz_offset_minutes?: number;
+}
 
 export interface NotionPropertyMap {
   title: string;
@@ -59,6 +71,9 @@ export interface QuestGameData {
   pomodoro_sessions_completed?: number;
   pomodoro_minutes_logged?: number;
   work_log?: QuestWorkLogEntry[];
+  recurrence?: QuestRecurrence | null;
+  next_recurrence_at?: string | null;
+  last_recurred_at?: string | null;
   notion_url?: string | null;
   last_notion_push_error?: string | null;
   overdue_penalized_at?: string | null;

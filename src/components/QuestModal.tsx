@@ -1,10 +1,21 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Repeat, X } from "lucide-react";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
 import { getDifficultyMultiplier } from "@/lib/game/mechanics";
-import type { NotionSourceRecord, QuestRecord, QuestType } from "@/lib/types";
+import {
+  createDefaultRecurrence,
+  formatRecurrenceSummary,
+  normalizeRecurrence,
+} from "@/lib/game/recurrence";
+import type {
+  NotionSourceRecord,
+  QuestRecurrence,
+  QuestRecord,
+  QuestType,
+  RecurrenceFrequency,
+} from "@/lib/types";
 
 interface QuestModalProps {
   open: boolean;
@@ -23,9 +34,20 @@ interface QuestModalProps {
     boss_max_hp?: number;
     boss_hp?: number;
     parent_boss_id?: string | null;
+    recurrence?: QuestRecurrence | null;
     push_to_notion_source_id?: string | null;
   }) => Promise<void>;
 }
+
+const WEEKDAY_BUTTONS = [
+  { day: 0, label: "Sun" },
+  { day: 1, label: "Mon" },
+  { day: 2, label: "Tue" },
+  { day: 3, label: "Wed" },
+  { day: 4, label: "Thu" },
+  { day: 5, label: "Fri" },
+  { day: 6, label: "Sat" },
+];
 
 function toDatetimeLocal(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -53,6 +75,9 @@ export function QuestModal({
   const [bossHp, setBossHp] = useState(250);
   const [hpCustomized, setHpCustomized] = useState(false);
   const [parentBossId, setParentBossId] = useState<string>("");
+  const [recurrence, setRecurrence] = useState<QuestRecurrence>(() =>
+    createDefaultRecurrence()
+  );
   const [dueLocal, setDueLocal] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [pushSourceId, setPushSourceId] = useState<string>("");
@@ -79,6 +104,19 @@ export function QuestModal({
           ? quest.game_data.parent_boss_id
           : ""
       );
+      setRecurrence(
+        quest.game_data?.recurrence
+          ? normalizeRecurrence({
+              ...quest.game_data.recurrence,
+              timezone:
+                quest.game_data.recurrence.timezone ??
+                createDefaultRecurrence().timezone,
+              tz_offset_minutes:
+                quest.game_data.recurrence.tz_offset_minutes ??
+                new Date().getTimezoneOffset(),
+            })
+          : createDefaultRecurrence()
+      );
       setDueLocal(toDatetimeLocal(quest.due_at));
       setTagsText((quest.tags ?? []).join(", "));
       setPushSourceId("");
@@ -91,6 +129,7 @@ export function QuestModal({
       setBossHp(150);
       setHpCustomized(false);
       setParentBossId("");
+      setRecurrence(createDefaultRecurrence());
       setDueLocal("");
       setTagsText("");
       setPushSourceId("");
@@ -146,8 +185,18 @@ export function QuestModal({
         tags,
         difficulty,
         ...(questType === "boss"
-          ? { boss_max_hp: safeMaxHp, boss_hp: safeCurHp, parent_boss_id: null }
-          : { parent_boss_id: parentBossId || null }),
+          ? { boss_max_hp: safeMaxHp, boss_hp: safeCurHp, parent_boss_id: null, recurrence: null }
+          : questType === "daily"
+            ? {
+                parent_boss_id: parentBossId || null,
+                recurrence: normalizeRecurrence({
+                  ...recurrence,
+                  timezone:
+                    recurrence.timezone ?? createDefaultRecurrence().timezone,
+                  tz_offset_minutes: new Date().getTimezoneOffset(),
+                }),
+              }
+            : { parent_boss_id: parentBossId || null, recurrence: null }),
         ...(!quest && pushSourceId
           ? { push_to_notion_source_id: pushSourceId }
           : {}),
@@ -234,6 +283,231 @@ export function QuestModal({
               </div>
             </div>
           </div>
+
+          {questType === "daily" && (
+            <div className="space-y-3 rounded border border-[#7ecad6]/25 bg-[#0b0d13]/75 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Repeat className="h-3.5 w-3.5 text-[#7ecad6]" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7ecad6]">
+                    Recurrence Schedule
+                  </span>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-[#ece6d8]">
+                  <input
+                    type="checkbox"
+                    checked={recurrence.enabled}
+                    onChange={(e) =>
+                      setRecurrence((prev) => ({
+                        ...prev,
+                        enabled: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 accent-[#7ecad6]"
+                  />
+                  <span>Auto-repeat</span>
+                </label>
+              </div>
+
+              {recurrence.enabled ? (
+                <div className="space-y-3">
+                  {/* Cadence & Interval */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#9e9687]">
+                        Cadence
+                      </label>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(["daily", "weekly", "monthly"] as RecurrenceFrequency[]).map(
+                          (freq) => (
+                            <button
+                              key={freq}
+                              type="button"
+                              onClick={() =>
+                                setRecurrence((prev) => ({
+                                  ...prev,
+                                  frequency: freq,
+                                }))
+                              }
+                              className={`rounded border py-1.5 text-[11px] font-medium capitalize transition ${
+                                recurrence.frequency === freq
+                                  ? "border-[#7ecad6]/65 bg-[#7ecad6]/18 text-[#a6dee7]"
+                                  : "border-[#dcd0b8]/15 bg-[#11131a] text-[#9e9687] hover:text-[#ece6d8]"
+                              }`}
+                            >
+                              {freq}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#9e9687]">
+                        Repeat Every
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={365}
+                          value={recurrence.interval}
+                          onChange={(e) =>
+                            setRecurrence((prev) => ({
+                              ...prev,
+                              interval: Math.max(1, Number(e.target.value) || 1),
+                            }))
+                          }
+                          className="w-20 rounded border border-[#dcd0b8]/20 bg-[#11131a] px-2.5 py-1.5 font-mono text-xs text-[#ece6d8] focus:border-[#7ecad6] focus:outline-none"
+                        />
+                        <span className="text-xs text-[#9e9687]">
+                          {recurrence.frequency === "daily"
+                            ? recurrence.interval === 1
+                              ? "day"
+                              : "days"
+                            : recurrence.frequency === "weekly"
+                              ? recurrence.interval === 1
+                                ? "week"
+                                : "weeks"
+                              : recurrence.interval === 1
+                                ? "month"
+                                : "months"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Weekly Days */}
+                  {recurrence.frequency === "weekly" && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#9e9687]">On Days</span>
+                        <div className="flex gap-2 text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRecurrence((prev) => ({
+                                ...prev,
+                                days_of_week: [1, 2, 3, 4, 5],
+                              }))
+                            }
+                            className="text-[#7ecad6] hover:underline"
+                          >
+                            Weekdays
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRecurrence((prev) => ({
+                                ...prev,
+                                days_of_week: [0, 6],
+                              }))
+                            }
+                            className="text-[#7ecad6] hover:underline"
+                          >
+                            Weekends
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRecurrence((prev) => ({
+                                ...prev,
+                                days_of_week: [0, 1, 2, 3, 4, 5, 6],
+                              }))
+                            }
+                            className="text-[#7ecad6] hover:underline"
+                          >
+                            All
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {WEEKDAY_BUTTONS.map(({ day, label }) => {
+                          const selected = (recurrence.days_of_week ?? []).includes(day);
+                          return (
+                            <button
+                              key={day}
+                              type="button"
+                              onClick={() =>
+                                setRecurrence((prev) => {
+                                  const cur = prev.days_of_week ?? [];
+                                  const next = cur.includes(day)
+                                    ? cur.length > 1
+                                      ? cur.filter((d) => d !== day)
+                                      : cur
+                                    : [...cur, day].sort((a, b) => a - b);
+                                  return { ...prev, days_of_week: next };
+                                })
+                              }
+                              className={`rounded border py-1 text-[11px] font-medium transition ${
+                                selected
+                                  ? "border-[#7ecad6]/65 bg-[#7ecad6]/20 text-[#a6dee7]"
+                                  : "border-[#dcd0b8]/15 bg-[#11131a] text-[#9e9687] hover:text-[#ece6d8]"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Monthly Day */}
+                  {recurrence.frequency === "monthly" && (
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#9e9687]">
+                        Day of Month (1–31)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={recurrence.day_of_month ?? 1}
+                        onChange={(e) =>
+                          setRecurrence((prev) => ({
+                            ...prev,
+                            day_of_month: Math.min(
+                              31,
+                              Math.max(1, Number(e.target.value) || 1)
+                            ),
+                          }))
+                        }
+                        className="w-24 rounded border border-[#dcd0b8]/20 bg-[#11131a] px-2.5 py-1.5 font-mono text-xs text-[#ece6d8] focus:border-[#7ecad6] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Reset Time + Preview */}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#9e9687]">
+                        Resets At ({recurrence.timezone || "Local"})
+                      </label>
+                      <input
+                        type="time"
+                        value={recurrence.reset_time}
+                        onChange={(e) =>
+                          setRecurrence((prev) => ({
+                            ...prev,
+                            reset_time: e.target.value || "04:00",
+                          }))
+                        }
+                        className="rounded border border-[#dcd0b8]/20 bg-[#11131a] px-2.5 py-1.5 font-mono text-xs text-[#ece6d8] focus:border-[#7ecad6] focus:outline-none"
+                      />
+                    </div>
+                    <p className="rounded border border-[#dcd0b8]/12 bg-[#11131a]/80 px-2.5 py-1.5 font-mono text-[11px] text-[#a6dee7]">
+                      {formatRecurrenceSummary(recurrence)}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#9e9687]">
+                  Auto-repeat is paused. This Daily Rite will stay fulfilled until manually reopened.
+                </p>
+              )}
+            </div>
+          )}
 
           {questType === "boss" ? (
             <div className="grid grid-cols-1 gap-3 rounded border border-[#d9a648]/25 bg-[#0b0d13]/70 p-3 sm:grid-cols-2">

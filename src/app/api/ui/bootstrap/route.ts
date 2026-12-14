@@ -4,6 +4,7 @@ import {
   listEvents,
   listNotionSources,
   listQuests,
+  processDueRecurringQuests,
 } from "@/lib/server/quest-service";
 import { handleRouteError, requireOwnerAuth } from "@/lib/server/route-helpers";
 
@@ -12,8 +13,10 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const [playerState, quests, sources, events] = await Promise.all([
-      ensurePlayerState(),
+    const playerState = await ensurePlayerState();
+    await processDueRecurringQuests(playerState);
+
+    const [quests, sources, events] = await Promise.all([
       listQuests({ status: "all", limit: 150 }),
       listNotionSources(),
       listEvents({ limit: 40 }),

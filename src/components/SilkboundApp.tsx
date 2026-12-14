@@ -24,6 +24,7 @@ import type {
   EventLogRecord,
   NotionSourceRecord,
   PlayerStateRecord,
+  QuestRecurrence,
   QuestRecord,
   QuestType,
   SilkAbilityId,
@@ -301,6 +302,7 @@ export function SilkboundApp() {
     boss_max_hp?: number;
     boss_hp?: number;
     parent_boss_id?: string | null;
+    recurrence?: QuestRecurrence | null;
     push_to_notion_source_id?: string | null;
   }) => {
     const gameDataPatch: Record<string, unknown> = {
@@ -310,6 +312,9 @@ export function SilkboundApp() {
     if (payload.boss_hp !== undefined) gameDataPatch.boss_hp = payload.boss_hp;
     if (payload.parent_boss_id !== undefined) {
       gameDataPatch.parent_boss_id = payload.parent_boss_id;
+    }
+    if (payload.recurrence !== undefined) {
+      gameDataPatch.recurrence = payload.recurrence;
     }
 
     if (payload.id) {
