@@ -1252,3 +1252,249 @@ export async function getHealthStatus() {
     notion_sources: sources ?? [],
   };
 }
+
+export interface UpsertNotionQuestInput {
+  notion_page_id: string;
+  notion_source_id?: string | null;
+  title: string;
+  description?: string | null;
+  status: "active" | "completed" | "archived";
+  due_at?: string | null;
+  tags?: string[];
+  quest_type?: QuestType;
+  game_data?: QuestGameData;
+  notion_last_edited_at?: string | null;
+}
+
+function sameTimestamp(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+  const msA = Date.parse(a);
+  const msB = Date.parse(b);
+  if (!Number.isNaN(msA) && !Number.isNaN(msB)) {
+    return msA === msB;
+  }
+  return a === b;
+}
+
+export async function upsertNotionQuests(
+  items: UpsertNotionQuestInput[],
+  actor: EventActor
+): Promise<{ created: number; updated: number; skipped: number }> {
+  const supabase = getSupabaseAdmin();
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+
+  // Cache default_game_config for any referenced notion_source_id
+  const sourceCache = new Map<string, NotionSourceRecord | null>();
+
+  for (const item of items) {
+    const { data: existingRow, error: fetchErr } = await supabase
+      .from("quests")
+      .select("*")
+      .eq("notion_page_id", item.notion_page_id)
+      .maybeSingle();
+
+    if (fetchErr) {
+      throw new ServiceError(`Failed querying notion_page_id: ${fetchErr.message}`, 500);
+    }
+
+    const existing = existingRow as QuestRecord | null;
+    let sourceDefaults: NotionSourceRecord | null = null;
+    if (item.notion_source_id != null) {
+      if (sourceCache.has(item.notion_source_id)) {
+        sourceDefaults = sourceCache.get(item.notion_source_id) ?? null;
+      } else {
+        const { data: srcRow } = await supabase
+          .from("notion_sources")
+          .select("*")
+          .eq("id", item.notion_source_id)
+          .maybeSingle();
+        sourceDefaults = (srcRow as NotionSourceRecord | null) ?? null;
+        sourceCache.set(item.notion_source_id, sourceDefaults);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (!existing) {
+      const questType =
+        item.quest_type ?? sourceDefaults?.default_game_config?.quest_type ?? "side";
+      const gameData = normalizeQuestGameData(questType, {
+        ...(sourceDefaults?.default_game_config?.difficulty !== undefined
+          ? { difficulty: sourceDefaults.default_game_config.difficulty }
+          : {}),
+        ...(item.game_data ?? {}),
+      });
+
+      const { error: insertErr } = await supabase.from("quests").insert({
+        source: "notion",
+        notion_page_id: item.notion_page_id,
+        notion_source_id: item.notion_source_id ?? null,
+        title: item.title.trim(),
+        description: item.description ?? null,
+        status: item.status,
+        due_at: item.due_at ?? null,
+        tags: item.tags ?? [],
+        quest_type: questType,
+        game_data: gameData,
+        notion_last_edited_at: item.notion_last_edited_at ?? null,
+        // Never award XP/Rosaries when inserting already completed/archived items
+        completed_at: item.status === "completed" ? nowIso : null,
+      });
+
+      if (insertErr) {
+        throw new ServiceError(
+          `Failed inserting Notion quest ${item.notion_page_id}: ${insertErr.message}`,
+          500
+        );
+      }
+      created += 1;
+      continue;
+    }
+
+    const nextTitle = item.title.trim();
+    const nextDescription =
+      item.description !== undefined ? item.description : existing.description;
+    const nextDueAt = item.due_at !== undefined ? item.due_at : existing.due_at;
+    const nextTags = item.tags !== undefined ? item.tags : existing.tags;
+    const nextQuestType = item.quest_type ?? existing.quest_type;
+    const nextSourceId =
+      item.notion_source_id !== undefined
+        ? item.notion_source_id
+        : existing.notion_source_id;
+    const nextEditedAt =
+      item.notion_last_edited_at !== undefined
+        ? item.notion_last_edited_at
+        : existing.notion_last_edited_at;
+    const nextGameData =
+      item.game_data !== undefined || item.quest_type !== undefined
+        ? normalizeQuestGameData(nextQuestType, {
+            ...existing.game_data,
+            ...(item.game_data ?? {}),
+          })
+        : existing.game_data;
+
+    const metadataChanged =
+      existing.title !== nextTitle ||
+      (existing.description ?? null) !== (nextDescription ?? null) ||
+      !sameTimestamp(existing.due_at, nextDueAt) ||
+      JSON.stringify(existing.tags ?? []) !== JSON.stringify(nextTags ?? []) ||
+      existing.quest_type !== nextQuestType ||
+      (existing.notion_source_id ?? null) !== (nextSourceId ?? null) ||
+      !sameTimestamp(existing.notion_last_edited_at, nextEditedAt) ||
+      (item.game_data !== undefined &&
+        JSON.stringify(existing.game_data ?? {}) !== JSON.stringify(nextGameData));
+
+    const statusChanged = existing.status !== item.status;
+
+    if (!metadataChanged && !statusChanged) {
+      skipped += 1;
+      continue;
+    }
+
+    // Transition from active -> completed triggers completion rewards once (without pushing back to Notion)
+    const transitionedActiveToCompleted =
+      existing.status === "active" && item.status === "completed";
+
+    if (metadataChanged || !transitionedActiveToCompleted) {
+      const updatePatch: Record<string, unknown> = {
+        title: nextTitle,
+        description: nextDescription,
+        due_at: nextDueAt,
+        tags: nextTags,
+        quest_type: nextQuestType,
+        notion_source_id: nextSourceId,
+        notion_last_edited_at: nextEditedAt,
+        game_data: nextGameData,
+      };
+
+      if (!transitionedActiveToCompleted && statusChanged) {
+        updatePatch.status = item.status;
+        if (item.status === "completed") {
+          updatePatch.completed_at = existing.completed_at ?? nowIso;
+        } else if (item.status === "active") {
+          updatePatch.completed_at = null;
+        }
+      }
+
+      const { error: updErr } = await supabase
+        .from("quests")
+        .update(updatePatch)
+        .eq("id", existing.id);
+
+      if (updErr) {
+        throw new ServiceError(
+          `Failed updating Notion quest ${existing.id}: ${updErr.message}`,
+          500
+        );
+      }
+    }
+
+    if (transitionedActiveToCompleted) {
+      await completeQuest(existing.id, actor, { skipNotionPush: true });
+    }
+
+    updated += 1;
+  }
+
+  await appendEvent({
+    eventType: "notion_upsert_run",
+    actor,
+    payload: {
+      total: items.length,
+      created,
+      updated,
+      skipped,
+    },
+  });
+
+  return { created, updated, skipped };
+}
+
+export async function clearQuestsBySource(
+  source: "notion",
+  options: { resetHp?: boolean },
+  actor: EventActor
+): Promise<{ deleted: number; hp_reset: boolean }> {
+  const supabase = getSupabaseAdmin();
+  const { data: deletedRows, error } = await supabase
+    .from("quests")
+    .delete()
+    .eq("source", source)
+    .select("id");
+
+  if (error) {
+    throw new ServiceError(`Failed deleting ${source} quests: ${error.message}`, 500);
+  }
+
+  let hpReset = false;
+  if (options.resetHp) {
+    const playerState = await ensurePlayerState();
+    await savePlayerState(playerState.id, {
+      stats: {
+        ...playerState.stats,
+        hp: playerState.stats.max_hp,
+      },
+    });
+    hpReset = true;
+  }
+
+  const deletedCount = deletedRows?.length ?? 0;
+
+  await appendEvent({
+    eventType: "quests_cleared",
+    actor,
+    payload: {
+      source,
+      deleted: deletedCount,
+      hp_reset: hpReset,
+    },
+  });
+
+  return {
+    deleted: deletedCount,
+    hp_reset: hpReset,
+  };
+}

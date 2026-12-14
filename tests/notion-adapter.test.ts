@@ -83,4 +83,46 @@ describe("Schema-Agnostic Notion Adapter", () => {
       Stage: { select: { name: "In Progress" } },
     });
   });
+
+  it("supports empty-string property names for extraction and two-way push", () => {
+    const page = {
+      id: "page-empty-status",
+      properties: {
+        Name: {
+          type: "title",
+          title: [{ plain_text: "Empty Header Task" }],
+        },
+        "": {
+          type: "select",
+          select: { name: "✓" },
+        },
+      },
+    };
+
+    const extracted = extractNotionPageFields(page, {
+      title: "Name",
+      status: "",
+      status_type: "select",
+      done_values: ["✓"],
+    });
+
+    expect(extracted.title).toBe("Empty Header Task");
+    expect(extracted.rawStatus).toBe("✓");
+    expect(extracted.isDone).toBe(true);
+
+    const pushPayload = buildNotionPropertyPayload(
+      { isDone: true },
+      {
+        title: "Name",
+        status: "",
+        status_type: "select",
+        done_values: ["✓"],
+        done_value: "✓",
+      }
+    );
+
+    expect(pushPayload).toEqual({
+      "": { select: { name: "✓" } },
+    });
+  });
 });

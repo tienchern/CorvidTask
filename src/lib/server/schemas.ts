@@ -94,3 +94,23 @@ export const freezeModeSchema = z.object({
   reason: z.string().max(160).nullable().optional(),
   until: z.string().nullable().optional(),
 });
+
+export const upsertNotionQuestItemSchema = z.object({
+  notion_page_id: z.string().min(1, "notion_page_id is required"),
+  notion_source_id: z.string().uuid().nullable().optional(),
+  title: z.string().min(1, "title is required").max(500),
+  description: z.string().max(4000).nullable().optional(),
+  status: z.enum(["active", "completed", "archived"]).default("active"),
+  due_at: z.string().nullable().optional(),
+  tags: z.array(z.string().max(64)).max(50).optional(),
+  quest_type: z.string().min(1).max(32).optional(),
+  game_data: z.record(z.unknown()).optional(),
+  notion_last_edited_at: z.string().nullable().optional(),
+});
+
+export const upsertNotionQuestsBodySchema = z.union([
+  z.object({
+    items: z.array(upsertNotionQuestItemSchema).max(500),
+  }),
+  upsertNotionQuestItemSchema,
+]);

@@ -93,6 +93,7 @@ export function ShrineRewardsTab({
   const [icon, setIcon] = useState("sparkles");
 
   // Inline edit state
+  const [manageMode, setManageMode] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -247,19 +248,44 @@ export function ShrineRewardsTab({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Reward Shrine (Catalog) */}
         <section className="space-y-3 lg:col-span-7">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-[#ece6d8]">
               <Store className="h-4 w-4 text-[#d9a648]" />
               Reward Shrine
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowCustomForm((v) => !v)}
-              className="inline-flex items-center gap-1 rounded border border-[#dcd0b8]/20 px-2.5 py-1 text-xs text-[#ece6d8] transition hover:border-[#d9a648]/60"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Forge Reward
-            </button>
+            <div className="flex items-center gap-2">
+              {config.rewards_catalog.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManageMode((prev) => {
+                      const next = !prev;
+                      if (!next) {
+                        setEditingId(null);
+                        setConfirmDeleteId(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs transition ${
+                    manageMode
+                      ? "border-[#7ecad6]/60 bg-[#7ecad6]/15 text-[#a6dee7]"
+                      : "border-[#dcd0b8]/20 text-[#9e9687] hover:border-[#dcd0b8]/45 hover:text-[#ece6d8]"
+                  }`}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  {manageMode ? "Done" : "Manage"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCustomForm((v) => !v)}
+                className="inline-flex items-center gap-1 rounded border border-[#dcd0b8]/20 px-2.5 py-1 text-xs text-[#ece6d8] transition hover:border-[#d9a648]/60"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Forge Reward
+              </button>
+            </div>
           </div>
 
           {showCustomForm && (
@@ -358,8 +384,8 @@ export function ShrineRewardsTab({
             <div className="space-y-2.5">
               {config.rewards_catalog.map((item: RewardCatalogItem) => {
                 const canAfford = stats.rosaries >= item.cost_rosaries;
-                const isEditing = editingId === item.id;
-                const isConfirmingDelete = confirmDeleteId === item.id;
+                const isEditing = manageMode && editingId === item.id;
+                const isConfirmingDelete = manageMode && confirmDeleteId === item.id;
 
                 if (isEditing) {
                   return (
@@ -493,48 +519,52 @@ export function ShrineRewardsTab({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => startEditing(item)}
-                        className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
-                        title="Edit reward"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-
-                      {isConfirmingDelete ? (
-                        <div className="flex items-center gap-1">
+                      {manageMode && (
+                        <>
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={async () => {
-                              await onDeleteReward(item.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="rounded border border-[#e45063]/65 bg-[#c9384a]/25 px-2 py-1 text-[11px] font-semibold text-[#f28a97] hover:bg-[#c9384a]/40"
+                            onClick={() => startEditing(item)}
+                            className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
+                            title="Edit reward"
                           >
-                            Remove
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded border border-[#dcd0b8]/15 p-1 text-[#9e9687] hover:text-[#ece6d8]"
-                            title="Cancel delete"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setConfirmDeleteId(item.id)}
-                          className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063]"
-                          title="Delete reward"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                  await onDeleteReward(item.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="rounded border border-[#e45063]/65 bg-[#c9384a]/25 px-2 py-1 text-[11px] font-semibold text-[#f28a97] hover:bg-[#c9384a]/40"
+                              >
+                                Remove
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded border border-[#dcd0b8]/15 p-1 text-[#9e9687] hover:text-[#ece6d8]"
+                                title="Cancel delete"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063]"
+                              title="Delete reward"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </>
                       )}
 
                       <button

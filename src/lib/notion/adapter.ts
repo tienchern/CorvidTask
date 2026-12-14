@@ -23,7 +23,7 @@ export interface NotionPageLike {
 }
 
 function isMappedKey(value: string | null | undefined): value is string {
-  return value != null && typeof value === "string" && value.length > 0;
+  return value != null && typeof value === "string";
 }
 
 function getPropertyIgnoreCase(
@@ -31,7 +31,9 @@ function getPropertyIgnoreCase(
   name: string | null | undefined
 ): NotionPropertyValue | undefined {
   if (properties == null || !isMappedKey(name)) return undefined;
-  if (properties[name] != null) return properties[name];
+  if (Object.prototype.hasOwnProperty.call(properties, name) && properties[name] != null) {
+    return properties[name];
+  }
   const lower = name.toLowerCase();
   const key = Object.keys(properties).find((k) => k.toLowerCase() === lower);
   return key != null ? properties[key] : undefined;

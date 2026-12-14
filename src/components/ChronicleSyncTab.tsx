@@ -333,9 +333,11 @@ export function ChronicleSyncTab({
                 <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-[#9e9687]">
                   <span>Title: {src.property_map?.title}</span>
                   {src.property_map?.status != null &&
-                    typeof src.property_map.status === "string" &&
-                    src.property_map.status.length > 0 && (
-                      <span>Status: {src.property_map.status}</span>
+                    typeof src.property_map.status === "string" && (
+                      <span>
+                        Status:{" "}
+                        {src.property_map.status === "" ? '""' : src.property_map.status}
+                      </span>
                     )}
                   <span>
                     Last Sync:{" "}
@@ -422,7 +424,8 @@ export function ChronicleSyncTab({
           <ul className="mt-3 space-y-1.5 font-mono text-[11px] text-[#9e9687]">
             <li>GET /api/agent/health</li>
             <li>GET /api/agent/state</li>
-            <li>GET|POST /api/agent/quests</li>
+            <li>GET|POST|DELETE /api/agent/quests</li>
+            <li>POST /api/agent/quests/upsert-notion</li>
             <li>PATCH /api/agent/quests/:id</li>
             <li>POST /api/agent/quests/:id/complete</li>
             <li>POST /api/agent/quests/:id/fail</li>

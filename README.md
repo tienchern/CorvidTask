@@ -44,7 +44,8 @@ npm run dev
 Authenticate requests with `Authorization: Bearer <HERMES_API_KEY>`:
 - `GET /api/agent/health`
 - `GET /api/agent/state`
-- `GET /api/agent/quests` | `POST /api/agent/quests`
+- `GET /api/agent/quests` | `POST /api/agent/quests` | `DELETE /api/agent/quests?source=notion`
+- `POST /api/agent/quests/upsert-notion`
 - `PATCH /api/agent/quests/:id`
 - `POST /api/agent/quests/:id/complete`
 - `POST /api/agent/quests/:id/fail`

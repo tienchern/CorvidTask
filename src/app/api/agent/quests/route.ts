@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
-import { apiOk } from "@/lib/api-response";
-import { createQuest, listQuests } from "@/lib/server/quest-service";
+import { apiError, apiOk } from "@/lib/api-response";
+import {
+  clearQuestsBySource,
+  createQuest,
+  listQuests,
+} from "@/lib/server/quest-service";
 import {
   handleRouteError,
   parseJsonBody,
@@ -46,6 +50,24 @@ export async function POST(req: NextRequest) {
     const body = await parseJsonBody(req, createQuestSchema);
     const created = await createQuest(body, "hermes");
     return apiOk(created, 201);
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const denied = requireAgentAuth(req);
+  if (denied) return denied;
+
+  try {
+    const { searchParams } = new URL(req.url);
+    const source = searchParams.get("source");
+    if (source !== "notion") {
+      return apiError("Query parameter source=notion is required.", 400);
+    }
+    const resetHp = searchParams.get("reset_hp") === "true";
+    const result = await clearQuestsBySource("notion", { resetHp }, "hermes");
+    return apiOk(result);
   } catch (err) {
     return handleRouteError(err);
   }
