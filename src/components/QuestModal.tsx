@@ -151,10 +151,10 @@ export function QuestModal({
                 onChange={(e) => setQuestType(e.target.value)}
                 className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
               >
-                <option value="main">Wayfarer (Main)</option>
-                <option value="side">Wish (Side)</option>
-                <option value="daily">Pilgrim Rite (Daily)</option>
-                <option value="boss">Apex Trial (Boss)</option>
+                <option value="main">Main Wish</option>
+                <option value="side">Side Wish</option>
+                <option value="daily">Daily Rite</option>
+                <option value="boss">Boss Trial</option>
               </select>
             </div>
 

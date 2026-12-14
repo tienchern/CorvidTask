@@ -188,15 +188,15 @@ export function SilkboundApp() {
       if (soundEnabled) playBellChime();
       setPlayerState(res.playerState);
       const parts = [`+${res.rewards.xp} XP`, `+${res.rewards.rosaries} Rosaries`];
-      if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} Mask`);
+      if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} HP`);
       if (res.bossDamage > 0) parts.push(`-${res.bossDamage} Boss HP`);
 
       pushToast(
         res.bossDefeated
-          ? "Apex Trial Vanquished!"
+          ? "Boss Trial Cleared!"
           : res.leveledUp
-            ? `Ascended to Level ${res.playerState.stats.level}!`
-            : "Silk Weave Completed",
+            ? `Reached Level ${res.playerState.stats.level}!`
+            : "Focus Session Complete",
         parts.join(" • "),
         res.bossDefeated || res.leveledUp ? "gold" : "cyan"
       );
@@ -331,13 +331,13 @@ export function SilkboundApp() {
       setPlayerState(res.playerState);
       pushToast(
         res.shielded
-          ? "Fractured Mask Absorbed Damage"
+          ? "Aegis Charm Absorbed Damage"
           : res.shellFractured
-            ? "Shell Fractured!"
+            ? "Vitality Depleted!"
             : "Wish Forsaken",
         res.shielded
-          ? "Relic protected your Shell Masks."
-          : `Lost ${res.damage} Shell Mask(s).`,
+          ? "Charm protected your Vitality."
+          : `Lost ${res.damage} Vitality.`,
         "crimson"
       );
       await loadBootstrap();
@@ -395,7 +395,7 @@ export function SilkboundApp() {
         }
       );
       setPlayerState(res.playerState);
-      pushToast("Silk Thread Bound", `${customMinutes}m ${pomoMode.replace("_", " ")}`, "cyan");
+      pushToast("Loom Started", `${customMinutes}m ${pomoMode.replace("_", " ")}`, "cyan");
     } finally {
       setGlobalBusy(false);
     }
@@ -409,7 +409,7 @@ export function SilkboundApp() {
         { method: "POST" }
       );
       setPlayerState(res.playerState);
-      pushToast("Thread Severed", "Focus session cancelled.", "crimson");
+      pushToast("Session Cancelled", "Focus session ended early.", "crimson");
     } finally {
       setGlobalBusy(false);
     }
@@ -576,7 +576,7 @@ export function SilkboundApp() {
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#dcd0b8]/20 border-t-[#e45063]" />
           <p className="mt-4 font-display text-sm tracking-widest text-[#9e9687]">
-            WEAVING PHARLOOM LEDGER...
+            LOADING WISHBOARD...
           </p>
         </div>
       </div>
@@ -599,7 +599,7 @@ export function SilkboundApp() {
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: "wishboard", label: "Wishboard", icon: ScrollText },
-    { id: "loom", label: "Silk Loom", icon: Timer },
+    { id: "loom", label: "Loom", icon: Timer },
     { id: "shrine", label: "Shrine", icon: Store },
     { id: "chronicle", label: "Sync & Log", icon: Database },
   ];
@@ -619,10 +619,10 @@ export function SilkboundApp() {
               </div>
               <div>
                 <h2 className="font-display text-base font-bold tracking-wider text-[#ece6d8]">
-                  SILKBOUND
+                  WISHBOARD
                 </h2>
                 <p className="text-[10px] uppercase tracking-widest text-[#9e9687]">
-                  Wishboard &amp; Loom
+                  Tasks &amp; Loom
                 </p>
               </div>
             </div>
@@ -724,8 +724,8 @@ export function SilkboundApp() {
                 </span>
                 <span className="truncate text-[#ece6d8]/80">
                   {activePomodoro.quest_title
-                    ? `Weaving: ${activePomodoro.quest_title}`
-                    : "Silk Loom Active"}
+                    ? `Focus: ${activePomodoro.quest_title}`
+                    : "Loom Active"}
                 </span>
               </div>
               <button

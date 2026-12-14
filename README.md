@@ -1,17 +1,17 @@
-# Silkbound — Gamified Quest & Notion-Synced Task App
+# Wishboard & Loom — Gamified Quest & Notion-Synced Task App
 
-A dark, *Hollow Knight: Silksong*-inspired gamified quest ledger, Pomodoro focus loom, reward shrine, and two-way Notion sync engine built with **Next.js (App Router, TypeScript)**, **Supabase (Postgres + Auth)**, and a dedicated **Hermes Agent API (`/api/agent/*`)**.
+A dark, moody gamified Wishboard, Loom Pomodoro focus timer, reward shrine, and two-way Notion sync engine built with **Next.js (App Router, TypeScript)**, **Supabase (Postgres + Auth)**, and a dedicated **Hermes Agent API (`/api/agent/*`)**.
 
 ## Features
 
 - **Server-Authoritative Architecture**: All game state math, quest transitions, Pomodoro rewards, and Notion syncs run in Next.js API routes using `SUPABASE_SERVICE_ROLE_KEY`. Browser UI and agents never write directly to Postgres.
-- **Silksong Wishboard UI**: Dark obsidian aesthetic with ornate filigree, Shell Masks (HP), Rosaries (currency), Silk, XP progression, and 4 quest archetypes:
-  - **Wayfarer (`main`)**: High-reward major objectives.
-  - **Apex Trial (`boss`)**: High-difficulty tasks with a **Boss HP** bar damaged by bound Pomodoro sessions.
-  - **Pilgrim Rite (`daily`)**: Streak-building daily habits auto-reset on daily `/api/agent/tick`.
+- **Dark Wishboard UI**: Slate-obsidian aesthetic with Vitality gems, Rosaries (currency), XP progression, and 4 quest archetypes:
+  - **Main Wish (`main`)**: High-reward major objectives.
+  - **Boss Trial (`boss`)**: High-difficulty tasks with a **Boss HP** bar damaged by bound Pomodoro sessions.
+  - **Daily Rite (`daily`)**: Streak-building daily habits auto-reset on daily `/api/agent/tick`.
   - **Side Wish (`side`)**: Standard tasks & Notion items.
-- **The Silk Loom (Pomodoro System)**: Server-tracked Focus, Bench Rest, and Sanctuary Rest cycles bound to active quests. Completing focus cycles awards XP, Rosaries, Silk, heals 1 Shell Mask (>=20m), and deals Boss HP damage.
-- **Bellhart Merchant & Satchel (Rewards)**: Redeem Rosaries for customizable IRL rewards (coffee, gaming hour, feast) or RPG relics (*Shell Balm*, *Fractured Mask* shield, *Magnetite Brooch*, *Gilded Silk Spool*).
+- **Loom (Pomodoro System)**: Server-tracked Focus, Short Break, and Long Break cycles bound to active wishes. Completing focus cycles awards XP, Rosaries, restores Vitality (`>=20m`), and reduces Boss HP.
+- **Reward Shrine & Satchel**: Redeem Rosaries for customizable IRL rewards (coffee, gaming hour, feast) or perks (*Vitality Tonic*, *Aegis Charm* shield, *Gilded Brooch*, *Focus Lens*).
 - **Flexible Notion Sync Engine**: Schema-agnostic `notion_sources` registry with incremental pulls (`last_edited_time > last_synced_at`) and non-blocking two-way pushes.
 - **PWA Ready**: Web manifest, standalone mobile layout, and service worker (`/sw.js`) for phone home-screen installation.
 

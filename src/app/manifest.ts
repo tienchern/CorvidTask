@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Silkbound — Wishboard & Focus Ledger",
-    short_name: "Silkbound",
+    name: "Wishboard — Focus & Quest Ledger",
+    short_name: "Wishboard",
     description:
-      "Gamified Silksong-inspired quest board, Pomodoro loom, reward shrine, and Notion sync.",
+      "Gamified dark wishboard, Loom Pomodoro timer, reward shrine, and Notion sync.",
     start_url: "/",
     display: "standalone",
     background_color: "#08090d",

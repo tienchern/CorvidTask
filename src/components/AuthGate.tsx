@@ -35,7 +35,7 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
     if (error) {
       setStatus(`Error: ${error.message}`);
     } else {
-      setStatus("Magic link dispatched. Check your inbox to enter Pharloom.");
+      setStatus("Magic link dispatched. Check your inbox to sign in.");
     }
   };
 
@@ -68,10 +68,10 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
             <KeyRound className="h-5 w-5 text-[#e45063]" />
           </div>
           <h1 className="font-display text-2xl font-bold tracking-wide text-[#ece6d8]">
-            Silkbound Sanctuary
+            Wishboard
           </h1>
           <p className="mt-1 text-xs text-[#9e9687]">
-            Owner-restricted Wishboard &amp; Focus Ledger
+            Owner-restricted Quest &amp; Focus Ledger
           </p>
         </div>
 
@@ -119,7 +119,7 @@ export function AuthGate({ errorMessage }: AuthGateProps) {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="pilgrim@example.com"
+                    placeholder="you@example.com"
                     className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] py-2 pr-3 pl-9 text-sm text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
                     required
                   />

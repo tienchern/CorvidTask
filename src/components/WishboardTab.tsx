@@ -111,10 +111,10 @@ export function WishboardTab({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-wide text-[#ece6d8]">
-            Bellhart Wishboard
+            Wishboard
           </h1>
           <p className="text-xs text-[#9e9687]">
-            Bind focus to vanquish Apex Trials, uphold Pilgrim Rites, and fulfill Wishes.
+            Bind focus to clear Boss Trials, uphold Daily Rites, and fulfill Wishes.
           </p>
         </div>
 
@@ -134,9 +134,9 @@ export function WishboardTab({
           <div className="flex flex-wrap gap-1.5">
             {[
               { id: "all", label: `All Active (${counts.all})` },
-              { id: "main", label: `Wayfarer (${counts.main})` },
-              { id: "boss", label: `Apex Trial (${counts.boss})` },
-              { id: "daily", label: `Pilgrim Rite (${counts.daily})` },
+              { id: "main", label: `Main (${counts.main})` },
+              { id: "boss", label: `Boss Trial (${counts.boss})` },
+              { id: "daily", label: `Daily Rite (${counts.daily})` },
               { id: "side", label: `Side Wish (${counts.side})` },
             ].map((tab) => {
               const active = typeFilter === tab.id;
@@ -328,7 +328,7 @@ export function WishboardTab({
                         />
                       </div>
                       <p className="mt-1 text-[10px] text-[#9e9687]">
-                        Complete Silk Loom Pomodoros bound to this trial to strike its HP.
+                        Complete Loom Pomodoros bound to this trial to reduce its HP.
                       </p>
                     </div>
                   )}
@@ -389,7 +389,7 @@ export function WishboardTab({
                           disabled={isBusy}
                           onClick={() => onBindPomodoro(q)}
                           className="inline-flex items-center gap-1 rounded border border-[#7ecad6]/35 bg-[#7ecad6]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#a6dee7] transition hover:bg-[#7ecad6]/20"
-                          title="Bind Silk Loom Pomodoro to this Wish"
+                          title="Bind Loom Pomodoro to this Wish"
                         >
                           <Flame className="h-3.5 w-3.5" />
                           Focus
@@ -408,7 +408,7 @@ export function WishboardTab({
                           disabled={isBusy}
                           onClick={() => onFailQuest(q.id)}
                           className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063]"
-                          title="Forsake Wish (Lose Shell HP)"
+                          title="Forsake Wish (Lose Vitality)"
                         >
                           <Skull className="h-3.5 w-3.5" />
                         </button>

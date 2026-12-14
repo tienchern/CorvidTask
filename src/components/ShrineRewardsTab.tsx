@@ -98,7 +98,7 @@ export function ShrineRewardsTab({
                 LV. {stats.level}
               </span>
               <h1 className="font-display text-xl font-bold text-[#ece6d8]">
-                {stats.rank_title ?? "Mossbound Pilgrim"}
+                {stats.rank_title ?? "Apprentice"}
               </h1>
             </div>
 
@@ -139,7 +139,7 @@ export function ShrineRewardsTab({
               </div>
               <div className="rounded border border-[#dcd0b8]/10 bg-[#0b0d13]/70 py-1">
                 <span className="block text-[#e45063]">{stats.pomodoros_completed}</span>
-                <span className="text-[10px] text-[#9e9687]">Weaves</span>
+                <span className="text-[10px] text-[#9e9687]">Focus</span>
               </div>
             </div>
           </div>
@@ -168,7 +168,7 @@ export function ShrineRewardsTab({
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-[#ece6d8]">
               <Store className="h-4 w-4 text-[#d9a648]" />
-              Bellhart Merchant
+              Reward Shrine
             </h2>
             <button
               type="button"
@@ -279,13 +279,13 @@ export function ShrineRewardsTab({
         <section className="space-y-3 lg:col-span-5">
           <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-[#ece6d8]">
             <Backpack className="h-4 w-4 text-[#7ecad6]" />
-            Pilgrim Satchel
+            Satchel
           </h2>
           <FiligreeDivider />
 
           {inventory.items.length === 0 ? (
             <div className="silk-card rounded-md p-6 text-center text-xs text-[#9e9687]">
-              Your satchel is empty. Exchange Rosaries at the Bellhart Merchant to store treats and relics here.
+              Your satchel is empty. Exchange Rosaries at the Reward Shrine to store treats and perks here.
             </div>
           ) : (
             <div className="space-y-2.5">

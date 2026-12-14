@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Silkbound — Pharloom Wishboard & Focus Ledger",
+  title: "Wishboard — Focus & Quest Ledger",
   description:
-    "Server-authoritative gamified quest board, Notion sync ledger, and Silk-thread Pomodoro system.",
+    "Server-authoritative gamified wishboard, Notion sync ledger, and Loom focus timer.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Silkbound",
+    title: "Wishboard",
   },
   icons: {
     icon: "/icons/icon-192.svg",

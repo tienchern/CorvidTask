@@ -5,25 +5,23 @@ import React from "react";
 export function FiligreeDivider({ className = "" }: { className?: string }) {
   return (
     <div className={`flex items-center gap-3 ${className}`}>
-      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#dcd0b8]/25 to-[#dcd0b8]/10" />
+      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#dcd0b8]/22 to-[#dcd0b8]/8" />
       <svg
-        width="18"
-        height="12"
-        viewBox="0 0 18 12"
+        width="14"
+        height="10"
+        viewBox="0 0 14 10"
         fill="none"
-        className="shrink-0 text-[#d9a648]/80"
+        className="shrink-0 text-[#d9a648]/70"
         aria-hidden="true"
       >
         <path
-          d="M9 1L14 6L9 11L4 6L9 1Z"
+          d="M7 1L11 5L7 9L3 5L7 1Z"
           stroke="currentColor"
           strokeWidth="1.2"
-          fill="rgba(201,56,74,0.22)"
+          fill="rgba(217,166,72,0.14)"
         />
-        <circle cx="1.5" cy="6" r="1" fill="currentColor" />
-        <circle cx="16.5" cy="6" r="1" fill="currentColor" />
       </svg>
-      <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#dcd0b8]/25 to-[#dcd0b8]/10" />
+      <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#dcd0b8]/22 to-[#dcd0b8]/8" />
     </div>
   );
 }
@@ -37,43 +35,36 @@ export function ShellMasks({
 }) {
   const safeMax = Math.max(1, Math.min(12, maxHp));
   return (
-    <div className="flex items-center gap-1" title={`Shell Masks: ${hp}/${maxHp}`}>
+    <div className="flex items-center gap-1.5" title={`Vitality: ${hp}/${maxHp}`}>
       {Array.from({ length: safeMax }).map((_, i) => {
         const filled = i < hp;
         return (
           <svg
             key={i}
-            width="16"
-            height="19"
-            viewBox="0 0 16 19"
+            width="14"
+            height="16"
+            viewBox="0 0 14 16"
             fill="none"
             className={`transition-all duration-300 ${
               filled
-                ? "text-[#ece6d8] drop-shadow-[0_0_6px_rgba(236,230,216,0.35)]"
+                ? "text-[#ece6d8] drop-shadow-[0_0_5px_rgba(236,230,216,0.28)]"
                 : "text-[#58534c]/55"
             }`}
           >
-            {/* Hollow Knight / Silksong horned mask silhouette */}
+            {/* Neutral faceted vitality gem / ward */}
             <path
-              d="M3.5 1.5C3.5 4.2 4.4 5.5 5.2 6.2H10.8C11.6 5.5 12.5 4.2 12.5 1.5C13.7 3.2 14.3 5.4 13.7 7.8C14.3 9.2 14.4 11.4 13.4 13.6C12.2 16 10.2 17.5 8 17.5C5.8 17.5 3.8 16 2.6 13.6C1.6 11.4 1.7 9.2 2.3 7.8C1.7 5.4 2.3 3.2 3.5 1.5Z"
+              d="M7 1.2L12.2 5.2L10.4 13.4L7 14.8L3.6 13.4L1.8 5.2L7 1.2Z"
               fill={filled ? "currentColor" : "rgba(20, 23, 33, 0.7)"}
               stroke="currentColor"
-              strokeWidth="1.2"
+              strokeWidth="1.25"
+              strokeLinejoin="round"
             />
-            <ellipse
-              cx="5.8"
-              cy="11.2"
-              rx="1.2"
-              ry="1.7"
-              fill={filled ? "#08090d" : "rgba(88, 83, 76, 0.5)"}
-            />
-            <ellipse
-              cx="10.2"
-              cy="11.2"
-              rx="1.2"
-              ry="1.7"
-              fill={filled ? "#08090d" : "rgba(88, 83, 76, 0.5)"}
-            />
+            {filled && (
+              <path
+                d="M7 3.2L9.4 5.8L7 12.2L4.6 5.8L7 3.2Z"
+                fill="rgba(201, 56, 74, 0.35)"
+              />
+            )}
           </svg>
         );
       })}
@@ -88,12 +79,11 @@ export function RosaryIcon({ className = "w-4 h-4" }: { className?: string }) {
         cx="10"
         cy="10"
         r="7"
-        fill="rgba(217, 166, 72, 0.22)"
+        fill="rgba(217, 166, 72, 0.2)"
         stroke="#d9a648"
         strokeWidth="1.5"
       />
       <circle cx="10" cy="10" r="2.5" fill="#d9a648" />
-      <path d="M10 1.5V4M10 16V18.5" stroke="#d9a648" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -108,28 +98,28 @@ export function QuestSealBadge({
     { label: string; border: string; bg: string; text: string; dot: string }
   > = {
     main: {
-      label: "Wayfarer",
+      label: "Main Wish",
       border: "border-[#c9384a]/60",
       bg: "bg-[#c9384a]/15",
       text: "text-[#f28a97]",
       dot: "bg-[#e45063]",
     },
     boss: {
-      label: "Apex Trial",
+      label: "Boss Trial",
       border: "border-[#d9a648]/65",
       bg: "bg-[#d9a648]/15",
       text: "text-[#f2cb79]",
       dot: "bg-[#d9a648]",
     },
     daily: {
-      label: "Pilgrim Rite",
+      label: "Daily Rite",
       border: "border-[#4da87b]/55",
       bg: "bg-[#4da87b]/15",
       text: "text-[#82d9ad]",
       dot: "bg-[#4da87b]",
     },
     side: {
-      label: "Wish",
+      label: "Side Wish",
       border: "border-[#7ecad6]/45",
       bg: "bg-[#7ecad6]/10",
       text: "text-[#a6dee7]",
@@ -151,10 +141,10 @@ export function QuestSealBadge({
 export function CardCornerFlourishes() {
   return (
     <>
-      <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-[#dcd0b8]/35" />
-      <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-[#dcd0b8]/35" />
-      <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-[#dcd0b8]/35" />
-      <span className="pointer-events-none absolute bottom-0 right-0 h-2.5 w-2.5 border-b border-r border-[#dcd0b8]/35" />
+      <span className="pointer-events-none absolute top-0 left-0 h-2 w-2 border-t border-l border-[#dcd0b8]/28" />
+      <span className="pointer-events-none absolute top-0 right-0 h-2 w-2 border-t border-r border-[#dcd0b8]/28" />
+      <span className="pointer-events-none absolute bottom-0 left-0 h-2 w-2 border-b border-l border-[#dcd0b8]/28" />
+      <span className="pointer-events-none absolute bottom-0 right-0 h-2 w-2 border-b border-r border-[#dcd0b8]/28" />
     </>
   );
 }

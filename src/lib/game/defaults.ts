@@ -8,8 +8,8 @@ import type {
 export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   {
     id: "irl-tea-ritual",
-    title: "Bellhart Brew",
-    description: "Claim a guilt-free artisan coffee, tea, or sweet treat IRL.",
+    title: "Artisan Brew",
+    description: "Claim a guilt-free coffee, tea, or sweet treat IRL.",
     cost_rosaries: 45,
     category: "irl",
     icon: "coffee",
@@ -17,8 +17,8 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "irl-leisure-hour",
-    title: "Bench Rest (1 Hour)",
-    description: "One full hour of guilt-free gaming, anime, or leisure.",
+    title: "Leisure Hour",
+    description: "One full hour of guilt-free gaming, shows, or downtime.",
     cost_rosaries: 90,
     category: "irl",
     icon: "gamepad",
@@ -26,7 +26,7 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "irl-feast-night",
-    title: "Citadel Feast",
+    title: "Feast Night",
     description: "Order your favorite takeout or enjoy a special meal reward.",
     cost_rosaries: 220,
     category: "irl",
@@ -35,8 +35,8 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "relic-mask-shard",
-    title: "Shell Balm",
-    description: "Consume to mend all fractured Shell Masks back to full HP.",
+    title: "Vitality Tonic",
+    description: "Consume to restore your Vitality back to full HP.",
     cost_rosaries: 40,
     category: "consumable",
     icon: "heart",
@@ -44,7 +44,7 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "relic-fractured-mask",
-    title: "Fractured Mask",
+    title: "Aegis Charm",
     description: "Absorbs the next overdue HP penalty or streak break automatically.",
     cost_rosaries: 75,
     category: "relic",
@@ -53,7 +53,7 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "relic-magnetite-brooch",
-    title: "Magnetite Brooch",
+    title: "Gilded Brooch",
     description: "+35% Rosary yield on your next 3 completed quests or Pomodoros.",
     cost_rosaries: 85,
     category: "relic",
@@ -62,7 +62,7 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
   },
   {
     id: "relic-silk-spool",
-    title: "Gilded Silk Spool",
+    title: "Focus Lens",
     description: "+40% XP earned on your next 3 completed quests or Pomodoros.",
     cost_rosaries: 95,
     category: "relic",
@@ -89,7 +89,7 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   last_tick_at: null,
   last_daily_reset_date: null,
   last_active_date: null,
-  rank_title: "Mossbound Pilgrim",
+  rank_title: "Apprentice",
 };
 
 export const DEFAULT_PLAYER_INVENTORY: PlayerInventory = {

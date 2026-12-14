@@ -118,10 +118,10 @@ export function LoomPomodoroTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-wide text-[#ece6d8]">
-            The Silk Loom
+            Loom
           </h1>
           <p className="text-xs text-[#9e9687]">
-            Weave unbroken focus cycles to earn Rosaries, mend Shell Masks, and strike Boss HP.
+            Complete focus cycles to earn Rosaries, restore Vitality, and reduce Boss HP.
           </p>
         </div>
         <button
@@ -153,17 +153,17 @@ export function LoomPomodoroTab({
             {[
               {
                 id: "focus" as const,
-                label: "Weave Focus",
+                label: "Focus",
                 mins: config.pomodoro_focus_minutes,
               },
               {
                 id: "short_break" as const,
-                label: "Bench Rest",
+                label: "Short Break",
                 mins: config.pomodoro_short_break_minutes,
               },
               {
                 id: "long_break" as const,
-                label: "Sanctuary Rest",
+                label: "Long Break",
                 mins: config.pomodoro_long_break_minutes,
               },
             ].map((m) => {
@@ -231,9 +231,9 @@ export function LoomPomodoroTab({
               <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9e9687]">
                 {activePomodoro
                   ? isFocus
-                    ? "Weaving Thread"
-                    : "Resting at Bench"
-                  : "Ready to Bind"}
+                    ? "Focusing"
+                    : "On Break"
+                  : "Ready"}
               </span>
               <span className="mt-1 font-mono text-5xl font-semibold tracking-tight text-[#ece6d8]">
                 {formatClock(displaySeconds)}
@@ -276,7 +276,7 @@ export function LoomPomodoroTab({
                 className="inline-flex items-center gap-2 rounded border border-[#e45063]/70 bg-[#c9384a] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] shadow-[0_0_24px_-6px_rgba(201,56,74,0.75)] transition hover:bg-[#d94457] disabled:opacity-50"
               >
                 <Play className="h-4 w-4" />
-                Begin {isFocus ? "Focus Weave" : "Rest"}
+                Start {isFocus ? "Focus" : "Break"}
               </button>
             ) : (
               <>
@@ -296,7 +296,7 @@ export function LoomPomodoroTab({
                   className="inline-flex items-center gap-1.5 rounded border border-[#dcd0b8]/20 px-4 py-2.5 text-xs uppercase tracking-wider text-[#9e9687] transition hover:border-[#c9384a]/50 hover:text-[#e45063] disabled:opacity-50"
                 >
                   <PauseCircle className="h-4 w-4" />
-                  Sever Thread
+                  End Early
                 </button>
               </>
             )}
@@ -311,7 +311,7 @@ export function LoomPomodoroTab({
               Bind to Active Wish
             </h2>
             <p className="mt-1 text-xs text-[#9e9687]">
-              Channel focus into a specific Wish. Apex Trials take Boss HP damage on completion.
+              Channel focus into a specific Wish. Boss Trials take HP damage on completion.
             </p>
 
             <select
@@ -320,7 +320,7 @@ export function LoomPomodoroTab({
               onChange={(e) => onChangeBoundQuest(e.target.value)}
               className="mt-3 w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-xs text-[#ece6d8] focus:border-[#c9384a] focus:outline-none disabled:opacity-60"
             >
-              <option value="">Free Weave (No Bound Wish)</option>
+              <option value="">Free Focus (No Bound Wish)</option>
               {activeQuests.map((q) => (
                 <option key={q.id} value={q.id}>
                   [{q.quest_type.toUpperCase()}] {q.title}
@@ -359,7 +359,7 @@ export function LoomPomodoroTab({
           <div className="silk-card rounded-md p-5">
             <CardCornerFlourishes />
             <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#ece6d8]">
-              Projected Loom Yield
+              Projected Yield
             </h2>
             <FiligreeDivider className="my-3" />
             <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -376,14 +376,14 @@ export function LoomPomodoroTab({
                 </div>
               </div>
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
-                <div className="text-[10px] uppercase text-[#9e9687]">Silk Spool</div>
+                <div className="text-[10px] uppercase text-[#9e9687]">Focus Charge</div>
                 <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#ece6d8]">
                   <Flame className="h-3.5 w-3.5 text-[#e45063]" />+{previewYield.silk}
                 </div>
               </div>
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
                 <div className="text-[10px] uppercase text-[#9e9687]">
-                  {previewYield.bossDmg > 0 ? "Boss Strike" : "Shell Bind"}
+                  {previewYield.bossDmg > 0 ? "Boss Strike" : "Vitality"}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#82d9ad]">
                   {previewYield.bossDmg > 0 ? (
@@ -394,7 +394,7 @@ export function LoomPomodoroTab({
                   ) : (
                     <>
                       <Heart className="h-3.5 w-3.5" />
-                      {previewYield.heal > 0 ? "+1 Mask" : "—"}
+                      {previewYield.heal > 0 ? "+1 HP" : "—"}
                     </>
                   )}
                 </div>

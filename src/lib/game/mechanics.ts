@@ -22,11 +22,11 @@ export function xpRequiredForLevel(level: number): number {
 }
 
 export function getRankTitle(level: number): string {
-  if (level >= 15) return "Sovereign of Pharloom";
-  if (level >= 10) return "Citadel Ascendant";
-  if (level >= 6) return "Needleweaver";
-  if (level >= 3) return "Bellhart Wayfarer";
-  return "Mossbound Pilgrim";
+  if (level >= 15) return "Sovereign";
+  if (level >= 10) return "Ascendant";
+  if (level >= 6) return "Vanguard";
+  if (level >= 3) return "Wayfarer";
+  return "Apprentice";
 }
 
 export function hydratePlayerState(raw: Partial<PlayerStateRecord> | null | undefined): {
@@ -533,7 +533,7 @@ export function consumeInventoryEntry(
   const eff = item.effect;
   if (eff?.type === "heal_full") {
     nextStats.hp = nextStats.max_hp;
-    effectSummary = `Restored Shell Masks to full (${nextStats.hp}/${nextStats.max_hp}).`;
+    effectSummary = `Restored Vitality to full (${nextStats.hp}/${nextStats.max_hp}).`;
   } else if (eff?.type === "streak_shield") {
     nextBuffs.push({
       id: `buff-${Date.now()}`,
@@ -541,7 +541,7 @@ export function consumeInventoryEntry(
       label: item.title,
       remaining_uses: eff.value ?? 1,
     });
-    effectSummary = "Fractured Mask equipped: next overdue penalty or streak break will be absorbed.";
+    effectSummary = "Aegis Charm equipped: next overdue penalty or streak break will be absorbed.";
   } else if (eff?.type === "rosary_boost") {
     nextBuffs.push({
       id: `buff-${Date.now()}`,
@@ -550,7 +550,7 @@ export function consumeInventoryEntry(
       remaining_uses: eff.value ?? 3,
       multiplier: 1.35,
     });
-    effectSummary = "Magnetite Brooch equipped: +35% Rosaries for next 3 completions.";
+    effectSummary = "Gilded Brooch equipped: +35% Rosaries for next 3 completions.";
   } else if (eff?.type === "xp_boost") {
     nextBuffs.push({
       id: `buff-${Date.now()}`,
@@ -559,7 +559,7 @@ export function consumeInventoryEntry(
       remaining_uses: eff.value ?? 3,
       multiplier: 1.4,
     });
-    effectSummary = "Gilded Silk Spool equipped: +40% XP for next 3 completions.";
+    effectSummary = "Focus Lens equipped: +40% XP for next 3 completions.";
   }
 
   return {
