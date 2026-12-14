@@ -24,6 +24,7 @@ import type {
   EventLogRecord,
   NotionSourceRecord,
   PlayerStateRecord,
+  QuestChecklistItem,
   QuestRecurrence,
   QuestRecord,
   QuestType,
@@ -367,6 +368,30 @@ export function SilkboundApp() {
       handleActionError("Could Not Link Subtask", err);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleUpdateChecklist = async (
+    questId: string,
+    checklist: QuestChecklistItem[]
+  ) => {
+    setQuests((prev) =>
+      prev.map((q) =>
+        q.id === questId
+          ? { ...q, game_data: { ...q.game_data, checklist } }
+          : q
+      )
+    );
+    try {
+      await apiFetch(`/api/ui/quests/${questId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          game_data: { checklist },
+        }),
+      });
+    } catch (err) {
+      handleActionError("Could Not Update Checklist", err);
+      await loadBootstrap();
     }
   };
 
@@ -1103,6 +1128,7 @@ export function SilkboundApp() {
               onReopenQuest={handleReopenQuest}
               onBindPomodoro={handleBindPomodoro}
               onLinkSubtask={handleLinkSubtask}
+              onUpdateChecklist={handleUpdateChecklist}
             />
           )}
 

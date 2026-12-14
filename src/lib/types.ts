@@ -59,6 +59,12 @@ export interface QuestWorkLogEntry {
   rosaries_earned?: number;
 }
 
+export interface QuestChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface QuestGameData {
   difficulty?: number;
   xp_reward?: number;
@@ -68,6 +74,7 @@ export interface QuestGameData {
   boss_max_hp?: number;
   boss_cycles_completed?: number;
   parent_boss_id?: string | null;
+  checklist?: QuestChecklistItem[];
   pomodoro_sessions_completed?: number;
   pomodoro_minutes_logged?: number;
   work_log?: QuestWorkLogEntry[];

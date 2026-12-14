@@ -16,6 +16,7 @@ export type SortDirection = "asc" | "desc";
 
 export type DueWindowFilter =
   | "all"
+  | "actionable"
   | "overdue"
   | "today"
   | "week"
@@ -227,6 +228,9 @@ export function filterAndSortQuests(
     if (sortConfig.dueWindow !== "all") {
       const dueMs = parseTimestamp(q.due_at);
       switch (sortConfig.dueWindow) {
+        case "actionable":
+          if (dueMs !== null && dueMs > endOfWeekMs) return false;
+          break;
         case "overdue":
           if (dueMs === null || dueMs >= nowMs || q.status !== "active") return false;
           break;

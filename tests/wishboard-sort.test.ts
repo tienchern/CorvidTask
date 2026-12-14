@@ -150,4 +150,27 @@ describe("filterAndSortQuests", () => {
       })
     ).toBe(3);
   });
+
+  it("filters actionable horizon (overdue + within 7d + undated) while hiding >7d quests", () => {
+    const withFarFuture = [
+      ...sampleQuests,
+      makeQuest({
+        id: "far-future",
+        title: "January Project",
+        due_at: "2026-12-30T12:00:00Z",
+      }),
+    ];
+    const actionable = filterAndSortQuests(withFarFuture, {
+      statusFilter: "active",
+      typeFilter: "all",
+      sourceFilter: "all",
+      search: "",
+      sortConfig: { ...DEFAULT_WISHBOARD_SORT, dueWindow: "actionable" },
+      nowMs,
+    });
+    expect(actionable.map((q) => q.id)).not.toContain("far-future");
+    expect(actionable.map((q) => q.id)).toContain("overdue-side");
+    expect(actionable.map((q) => q.id)).toContain("boss-later");
+    expect(actionable.map((q) => q.id)).toContain("nodue-hard");
+  });
 });

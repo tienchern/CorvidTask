@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Flame,
   Link2,
@@ -33,7 +35,7 @@ import {
   SORT_FIELD_LABELS,
   type WishboardSortConfig,
 } from "@/lib/wishboard-sort";
-import type { QuestRecord, QuestStatus } from "@/lib/types";
+import type { QuestChecklistItem, QuestRecord, QuestStatus } from "@/lib/types";
 
 interface WishboardTabProps {
   quests: QuestRecord[];
@@ -55,6 +57,7 @@ interface WishboardTabProps {
   onReopenQuest: (questId: string) => void;
   onBindPomodoro: (quest: QuestRecord) => void;
   onLinkSubtask: (childId: string, bossId: string | null) => Promise<void>;
+  onUpdateChecklist: (questId: string, checklist: QuestChecklistItem[]) => Promise<void>;
 }
 
 function formatDueRelative(dueAt: string | null): {
@@ -102,6 +105,7 @@ export function WishboardTab({
   onReopenQuest,
   onBindPomodoro,
   onLinkSubtask,
+  onUpdateChecklist,
 }: WishboardTabProps) {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<QuestStatus | "all">("active");
@@ -109,9 +113,12 @@ export function WishboardTab({
   const [search, setSearch] = useState("");
   const [detailQuestId, setDetailQuestId] = useState<string | null>(null);
   const [sortModalOpen, setSortModalOpen] = useState(false);
-  const [sortConfig, setSortConfig] = useState<WishboardSortConfig>(
-    DEFAULT_WISHBOARD_SORT
-  );
+  const [expandedBossIds, setExpandedBossIds] = useState<Record<string, boolean>>({});
+  const [sortConfig, setSortConfig] = useState<WishboardSortConfig>({
+    ...DEFAULT_WISHBOARD_SORT,
+    dueWindow: "actionable",
+    subtaskScope: "hide_subtasks",
+  });
 
   useEffect(() => {
     try {
@@ -177,6 +184,18 @@ export function WishboardTab({
       }),
     [quests, statusFilter, typeFilter, sourceFilter, search, sortConfig]
   );
+
+  const laterCount = useMemo(() => {
+    if (sortConfig.dueWindow !== "actionable") return 0;
+    const allCount = filterAndSortQuests(quests, {
+      statusFilter,
+      typeFilter,
+      sourceFilter,
+      search,
+      sortConfig: { ...sortConfig, dueWindow: "all" },
+    }).length;
+    return Math.max(0, allCount - filtered.length);
+  }, [quests, statusFilter, typeFilter, sourceFilter, search, sortConfig, filtered.length]);
 
   const customSortCount = useMemo(
     () => countCustomSortControls(sortConfig),
@@ -326,6 +345,71 @@ export function WishboardTab({
             </button>
           </div>
         </div>
+
+        {/* Quick Horizon & Subtask Scope Bar */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#dcd0b8]/10 pt-2.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
+              Horizon:
+            </span>
+            {[
+              { id: "actionable" as const, label: "Now (7d)" },
+              { id: "today" as const, label: "Today" },
+              { id: "all" as const, label: "All" },
+            ].map((h) => {
+              const active = sortConfig.dueWindow === h.id;
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => updateSortConfig({ ...sortConfig, dueWindow: h.id })}
+                  className={`rounded-sm border px-2 py-0.5 font-mono transition ${
+                    active
+                      ? "border-[#7ecad6]/65 bg-[#7ecad6]/18 text-[#a6dee7]"
+                      : "border-[#dcd0b8]/12 bg-[#0b0d13]/70 text-[#9e9687] hover:border-[#dcd0b8]/30 hover:text-[#ece6d8]"
+                  }`}
+                >
+                  {h.label}
+                </button>
+              );
+            })}
+            {laterCount > 0 && (
+              <span className="ml-1 font-mono text-[10px] text-[#656058]">
+                ({laterCount} later hidden)
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
+              Subtasks:
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                updateSortConfig({
+                  ...sortConfig,
+                  subtaskScope:
+                    sortConfig.subtaskScope === "hide_subtasks"
+                      ? "all"
+                      : "hide_subtasks",
+                })
+              }
+              className={`rounded-sm border px-2 py-0.5 font-mono transition ${
+                sortConfig.subtaskScope === "hide_subtasks"
+                  ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79]"
+                  : "border-[#dcd0b8]/15 bg-[#0b0d13]/70 text-[#9e9687] hover:text-[#ece6d8]"
+              }`}
+              title={
+                sortConfig.subtaskScope === "hide_subtasks"
+                  ? "Linked subtasks are nested inside Boss cards — click to show separately"
+                  : "Showing linked subtasks as separate cards — click to nest"
+              }
+            >
+              {sortConfig.subtaskScope === "hide_subtasks" ? "Nested" : "Flat"}
+            </button>
+          </div>
+        </div>
       </div>
 
       <FiligreeDivider />
@@ -367,6 +451,11 @@ export function WishboardTab({
 
             const sessionsCount = Number(q.game_data?.pomodoro_sessions_completed ?? 0);
             const minutesLogged = Number(q.game_data?.pomodoro_minutes_logged ?? 0);
+            const checklist = Array.isArray(q.game_data?.checklist)
+              ? q.game_data.checklist
+              : [];
+            const checklistDone = checklist.filter((c) => c.done).length;
+            const bossExpanded = Boolean(expandedBossIds[q.id]);
 
             return (
               <article
@@ -451,10 +540,32 @@ export function WishboardTab({
                           <Swords className="h-3 w-3" />
                           {bossHp}/{bossMaxHp} HP
                         </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
-                          <ListChecks className="h-3 w-3" />
-                          {completedSubtasks}/{subtasks.length}
-                        </span>
+                        {subtasks.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedBossIds((prev) => ({
+                                ...prev,
+                                [q.id]: !prev[q.id],
+                              }));
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[#7ecad6]/30 bg-[#7ecad6]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#a6dee7] transition hover:bg-[#7ecad6]/20"
+                          >
+                            {bossExpanded ? (
+                              <ChevronDown className="h-3 w-3" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3" />
+                            )}
+                            <ListChecks className="h-3 w-3" />
+                            {completedSubtasks}/{subtasks.length}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
+                            <ListChecks className="h-3 w-3" />
+                            0/0
+                          </span>
+                        )}
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/70">
                         <div
@@ -462,6 +573,90 @@ export function WishboardTab({
                           style={{ width: `${bossPct}%` }}
                         />
                       </div>
+
+                      {bossExpanded && subtasks.length > 0 && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2 space-y-1 rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/85 p-2"
+                        >
+                          {subtasks.map((sub) => (
+                            <div
+                              key={sub.id}
+                              className="flex items-center justify-between gap-2 text-[11px]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setDetailQuestId(sub.id)}
+                                className={`min-w-0 flex-1 truncate text-left hover:text-[#7ecad6] ${
+                                  sub.status === "completed"
+                                    ? "text-[#9e9687] line-through"
+                                    : "text-[#ece6d8]"
+                                }`}
+                              >
+                                {sub.title}
+                              </button>
+                              {sub.status === "active" && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === sub.id}
+                                  onClick={() => onCompleteQuest(sub.id)}
+                                  className="rounded border border-[#4da87b]/45 bg-[#4da87b]/15 p-0.5 text-[#82d9ad] hover:bg-[#4da87b]/30"
+                                  title="Fulfill subtask"
+                                >
+                                  <Check className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Inline Checklist Preview (lightweight steps inside one quest) */}
+                  {checklist.length > 0 && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="space-y-1 rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2"
+                    >
+                      <div className="flex items-center justify-between font-mono text-[10px] text-[#7ecad6]">
+                        <span>Steps</span>
+                        <span>
+                          {checklistDone}/{checklist.length}
+                        </span>
+                      </div>
+                      {checklist.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            const next = checklist.map((c) =>
+                              c.id === item.id ? { ...c, done: !c.done } : c
+                            );
+                            void onUpdateChecklist(q.id, next);
+                          }}
+                          className="flex w-full items-center gap-2 text-left text-[11px]"
+                        >
+                          <span
+                            className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                              item.done
+                                ? "border-[#4da87b]/70 bg-[#4da87b]/25 text-[#82d9ad]"
+                                : "border-[#dcd0b8]/25 bg-black/30"
+                            }`}
+                          >
+                            {item.done && <Check className="h-2.5 w-2.5" />}
+                          </span>
+                          <span
+                            className={`truncate ${
+                              item.done
+                                ? "text-[#9e9687] line-through"
+                                : "text-[#ece6d8]"
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   )}
 
@@ -551,6 +746,18 @@ export function WishboardTab({
         </div>
       )}
 
+      {laterCount > 0 && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => updateSortConfig({ ...sortConfig, dueWindow: "all" })}
+            className="rounded border border-[#dcd0b8]/18 bg-[#11131a] px-3.5 py-1.5 font-mono text-[11px] text-[#9e9687] transition hover:border-[#7ecad6]/45 hover:text-[#a6dee7]"
+          >
+            Show {laterCount} upcoming (&gt;7d)
+          </button>
+        </div>
+      )}
+
       {/* Task Detail Popup Modal */}
       <QuestDetailModal
         quest={detailQuest}
@@ -564,6 +771,7 @@ export function WishboardTab({
         onFail={onFailQuest}
         onReopen={onReopenQuest}
         onLinkSubtask={onLinkSubtask}
+        onUpdateChecklist={onUpdateChecklist}
       />
 
       {/* Granular Sorting & Filters Popup Modal */}
