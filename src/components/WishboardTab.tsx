@@ -9,6 +9,7 @@ import {
   Flame,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Skull,
@@ -27,6 +28,16 @@ import type { QuestRecord, QuestStatus } from "@/lib/types";
 interface WishboardTabProps {
   quests: QuestRecord[];
   busyId: string | null;
+  syncBusy: boolean;
+  hasNotionSources: boolean;
+  latestSyncedAt: string | null;
+  lastSyncSummary: {
+    created: number;
+    updated: number;
+    deleted: number;
+    synced_at: string;
+  } | null;
+  onSyncNotion: () => void;
   onNewQuest: () => void;
   onEditQuest: (quest: QuestRecord) => void;
   onCompleteQuest: (questId: string) => void;
@@ -68,6 +79,11 @@ function formatDueRelative(dueAt: string | null): {
 export function WishboardTab({
   quests,
   busyId,
+  syncBusy,
+  hasNotionSources,
+  latestSyncedAt,
+  lastSyncSummary,
+  onSyncNotion,
   onNewQuest,
   onEditQuest,
   onCompleteQuest,
@@ -116,16 +132,39 @@ export function WishboardTab({
           <p className="text-xs text-[#9e9687]">
             Bind focus to clear Boss Trials, uphold Daily Rites, and fulfill Wishes.
           </p>
+          {(latestSyncedAt || lastSyncSummary) && (
+            <p className="mt-1 font-mono text-[11px] text-[#7ecad6]/85">
+              {latestSyncedAt
+                ? `Notion synced: ${new Date(latestSyncedAt).toLocaleString()}`
+                : ""}
+              {lastSyncSummary
+                ? ` · +${lastSyncSummary.created} created, ${lastSyncSummary.updated} updated, ${lastSyncSummary.deleted} deleted`
+                : ""}
+            </p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onNewQuest}
-          className="inline-flex items-center justify-center gap-2 rounded border border-[#e45063]/60 bg-[#c9384a] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] shadow-[0_0_20px_-6px_rgba(201,56,74,0.7)] transition hover:bg-[#d94457]"
-        >
-          <Plus className="h-4 w-4" />
-          Inscribe Wish
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasNotionSources && (
+            <button
+              type="button"
+              disabled={syncBusy}
+              onClick={onSyncNotion}
+              className="inline-flex items-center justify-center gap-1.5 rounded border border-[#7ecad6]/45 bg-[#7ecad6]/12 px-3.5 py-2.5 text-xs font-medium text-[#a6dee7] transition hover:bg-[#7ecad6]/22 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? "animate-spin" : ""}`} />
+              Notion Sync
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNewQuest}
+            className="inline-flex items-center justify-center gap-2 rounded border border-[#e45063]/60 bg-[#c9384a] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] shadow-[0_0_20px_-6px_rgba(201,56,74,0.7)] transition hover:bg-[#d94457]"
+          >
+            <Plus className="h-4 w-4" />
+            Inscribe Wish
+          </button>
+        </div>
       </div>
 
       {/* Filters */}

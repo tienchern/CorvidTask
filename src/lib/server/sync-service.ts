@@ -1,6 +1,11 @@
 import { normalizeQuestGameData } from "@/lib/game/mechanics";
 import { extractNotionPageFields } from "@/lib/notion/adapter";
-import { queryNotionDatabasePages, updateNotionPage } from "@/lib/notion/client";
+import {
+  fetchNotionPageTitle,
+  queryNotionDatabaseLivePageIds,
+  queryNotionDatabasePages,
+  updateNotionPage,
+} from "@/lib/notion/client";
 import {
   appendEvent,
   completeQuest,
@@ -16,8 +21,11 @@ import type {
 export interface SyncRunResult {
   created: number;
   updated: number;
+  deleted: number;
+  skipped: number;
   completed_from_notion: number;
   pushed_pending: number;
+  synced_at: string;
   errors: Array<{ source_id?: string; quest_id?: string; message: string }>;
 }
 
@@ -43,13 +51,35 @@ export async function syncNotionSources(params?: {
   }
 
   const sources = (sourcesData ?? []) as NotionSourceRecord[];
+  const runTimestamp = new Date().toISOString();
   const result: SyncRunResult = {
     created: 0,
     updated: 0,
+    deleted: 0,
+    skipped: 0,
     completed_from_notion: 0,
     pushed_pending: 0,
+    synced_at: runTimestamp,
     errors: [],
   };
+
+  // Per-sync-run cache for Notion relation page titles (e.g., Course names)
+  const relationTitleCache = new Map<string, string | null>();
+
+  async function resolveRelationTitles(pageIds: string[]): Promise<string[]> {
+    const titles: string[] = [];
+    for (const id of pageIds) {
+      let cached = relationTitleCache.get(id);
+      if (cached === undefined) {
+        cached = await fetchNotionPageTitle(id);
+        relationTitleCache.set(id, cached);
+      }
+      if (cached && !titles.includes(cached)) {
+        titles.push(cached);
+      }
+    }
+    return titles;
+  }
 
   // 1. Retry any pending failed pushes first
   const { data: failedPushQuests } = await supabase
@@ -92,7 +122,7 @@ export async function syncNotionSources(params?: {
     }
   }
 
-  // 2. Incremental pull per enabled Notion DB
+  // 2. Incremental pull + deleted-page pruning per enabled Notion DB
   for (const source of sources) {
     const syncStartedIso = new Date().toISOString();
     try {
@@ -101,12 +131,21 @@ export async function syncNotionSources(params?: {
         sinceIso: source.last_synced_at,
       });
 
+      const isInitialSync = source.last_synced_at == null;
+
       for (const page of pages) {
         const extracted = extractNotionPageFields(
           page,
           source.property_map,
-          source.default_game_config
+          source.default_game_config,
+          source.label
         );
+
+        const relationTitles = await resolveRelationTitles(extracted.relationPageIds);
+        const resolvedTags = [...extracted.tags];
+        for (const rt of relationTitles) {
+          if (!resolvedTags.includes(rt)) resolvedTags.push(rt);
+        }
 
         const { data: existingRow } = await supabase
           .from("quests")
@@ -116,14 +155,46 @@ export async function syncNotionSources(params?: {
 
         const existing = existingRow as QuestRecord | null;
 
+        // Archived / Trashed pages: never insert new, and archive existing active without HP penalty
+        if (extracted.isArchived) {
+          if (!existing) {
+            result.skipped += 1;
+            continue;
+          }
+          if (existing.status === "active") {
+            const { error: archErr } = await supabase
+              .from("quests")
+              .update({
+                status: "archived",
+                notion_last_edited_at: extracted.lastEditedAt,
+              })
+              .eq("id", existing.id);
+            if (archErr) {
+              result.errors.push({
+                source_id: source.id,
+                quest_id: existing.id,
+                message: `Failed archiving quest ${existing.id}: ${archErr.message}`,
+              });
+            } else {
+              result.updated += 1;
+            }
+          } else {
+            result.skipped += 1;
+          }
+          continue;
+        }
+
         if (!existing) {
+          // On initial sync, skip items that are already completed
+          if (isInitialSync && extracted.isDone) {
+            result.skipped += 1;
+            continue;
+          }
+
           const initialGameData = normalizeQuestGameData(extracted.questType, {
             difficulty: source.default_game_config?.difficulty,
             notion_url: extracted.notionUrl,
           });
-
-          const alreadyCompletedOnBackfill =
-            extracted.isDone && !source.last_synced_at;
 
           const { data: inserted, error: insertErr } = await supabase
             .from("quests")
@@ -133,13 +204,13 @@ export async function syncNotionSources(params?: {
               notion_source_id: source.id,
               title: extracted.title,
               description: extracted.description,
-              status: alreadyCompletedOnBackfill ? "completed" : "active",
+              status: "active",
               due_at: extracted.dueAt,
-              tags: extracted.tags,
+              tags: resolvedTags,
               quest_type: extracted.questType,
               game_data: initialGameData,
               notion_last_edited_at: extracted.lastEditedAt,
-              completed_at: alreadyCompletedOnBackfill ? syncStartedIso : null,
+              completed_at: null,
             })
             .select("*")
             .single();
@@ -154,8 +225,8 @@ export async function syncNotionSources(params?: {
 
           result.created += 1;
 
-          // New item created as already done during an incremental sync -> trigger completion hook
-          if (extracted.isDone && !alreadyCompletedOnBackfill) {
+          // Incremental pull saw a newly created item that is already done -> trigger completion hook
+          if (extracted.isDone) {
             await completeQuest((inserted as QuestRecord).id, "sync", {
               skipNotionPush: true,
             });
@@ -177,7 +248,9 @@ export async function syncNotionSources(params?: {
               title: extracted.title,
               description: extracted.description ?? existing.description,
               due_at: extracted.dueAt,
-              tags: extracted.tags,
+              tags: resolvedTags,
+              quest_type:
+                extracted.questType === "boss" ? "boss" : existing.quest_type,
               notion_last_edited_at: extracted.lastEditedAt,
               game_data: mergedGameData,
               ...(shouldReopen ? { status: "active", completed_at: null } : {}),
@@ -206,10 +279,46 @@ export async function syncNotionSources(params?: {
         }
       }
 
+      // Prune rows in quests whose notion_page_id is no longer present in Notion (deleted/trashed)
+      const { data: localRows } = await supabase
+        .from("quests")
+        .select("id, notion_page_id")
+        .eq("source", "notion")
+        .eq("notion_source_id", source.id);
+
+      if (localRows && localRows.length > 0) {
+        const liveIds = await queryNotionDatabaseLivePageIds(source.notion_db_id);
+        const toDeleteIds = localRows
+          .filter(
+            (r) =>
+              typeof r.notion_page_id === "string" &&
+              !liveIds.has(r.notion_page_id)
+          )
+          .map((r) => r.id as string);
+
+        if (toDeleteIds.length > 0) {
+          const { error: delErr } = await supabase
+            .from("quests")
+            .delete()
+            .in("id", toDeleteIds);
+
+          if (delErr) {
+            result.errors.push({
+              source_id: source.id,
+              message: `Failed pruning deleted Notion quests: ${delErr.message}`,
+            });
+          } else {
+            result.deleted += toDeleteIds.length;
+          }
+        }
+      }
+
       await supabase
         .from("notion_sources")
         .update({ last_synced_at: syncStartedIso })
         .eq("id", source.id);
+
+      result.synced_at = syncStartedIso;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       result.errors.push({ source_id: source.id, message });

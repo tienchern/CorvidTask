@@ -35,6 +35,7 @@ export const upsertNotionSourceSchema = z.object({
       tags: z.string().nullable().optional(),
       url: z.string().nullable().optional(),
       description: z.string().nullable().optional(),
+      archived: z.string().nullable().optional(),
     })
     .passthrough(),
   default_game_config: z.record(z.unknown()).optional(),
@@ -114,3 +115,7 @@ export const upsertNotionQuestsBodySchema = z.union([
   }),
   upsertNotionQuestItemSchema,
 ]);
+
+export const deleteNotionQuestsSchema = z.object({
+  notion_page_ids: z.array(z.string().min(1)).max(500),
+});

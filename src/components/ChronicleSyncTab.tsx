@@ -16,6 +16,13 @@ interface ChronicleSyncTabProps {
   sources: NotionSourceRecord[];
   events: EventLogRecord[];
   busy: boolean;
+  latestSyncedAt: string | null;
+  lastSyncSummary: {
+    created: number;
+    updated: number;
+    deleted: number;
+    synced_at: string;
+  } | null;
   onSyncNotion: (sourceId?: string) => Promise<void>;
   onRunTick: () => Promise<void>;
   onSaveSource: (payload: {
@@ -41,6 +48,8 @@ export function ChronicleSyncTab({
   sources,
   events,
   busy,
+  latestSyncedAt,
+  lastSyncSummary,
   onSyncNotion,
   onRunTick,
   onSaveSource,
@@ -102,6 +111,16 @@ export function ChronicleSyncTab({
           <p className="text-xs text-[#9e9687]">
             Manage dynamic Notion database mappings, trigger syncs, and audit Hermes events.
           </p>
+          {(latestSyncedAt || lastSyncSummary) && (
+            <p className="mt-1 font-mono text-[11px] text-[#7ecad6]/85">
+              {latestSyncedAt
+                ? `Latest sync: ${new Date(latestSyncedAt).toLocaleString()}`
+                : ""}
+              {lastSyncSummary
+                ? ` · +${lastSyncSummary.created} created, ${lastSyncSummary.updated} updated, ${lastSyncSummary.deleted} deleted`
+                : ""}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -426,7 +445,8 @@ export function ChronicleSyncTab({
             <li>GET /api/agent/state</li>
             <li>GET|POST|DELETE /api/agent/quests</li>
             <li>POST /api/agent/quests/upsert-notion</li>
-            <li>PATCH /api/agent/quests/:id</li>
+            <li>POST /api/agent/quests/delete-notion</li>
+            <li>PATCH|DELETE /api/agent/quests/:id</li>
             <li>POST /api/agent/quests/:id/complete</li>
             <li>POST /api/agent/quests/:id/fail</li>
             <li>GET|POST /api/agent/rewards</li>

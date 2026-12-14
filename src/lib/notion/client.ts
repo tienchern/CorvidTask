@@ -1,5 +1,9 @@
 import { Client } from "@notionhq/client";
-import { buildNotionPropertyPayload, type NotionPageLike } from "@/lib/notion/adapter";
+import {
+  buildNotionPropertyPayload,
+  extractPageTitle,
+  type NotionPageLike,
+} from "@/lib/notion/adapter";
 import type { NotionPropertyMap } from "@/lib/types";
 
 export function getNotionClient(): Client | null {
@@ -47,6 +51,52 @@ export async function queryNotionDatabasePages(params: {
   } while (cursor);
 
   return pages;
+}
+
+export async function queryNotionDatabaseLivePageIds(
+  notionDbId: string
+): Promise<Set<string>> {
+  const notion = getNotionClient();
+  if (!notion) {
+    throw new Error("NOTION_API_KEY is not configured.");
+  }
+
+  const ids = new Set<string>();
+  let cursor: string | undefined = undefined;
+
+  do {
+    const response = await notion.databases.query({
+      database_id: notionDbId,
+      start_cursor: cursor,
+      page_size: 100,
+    });
+
+    for (const item of response.results) {
+      const page = item as unknown as NotionPageLike;
+      if (page.archived !== true && page.in_trash !== true) {
+        ids.add(page.id);
+      }
+    }
+
+    cursor = response.has_more ? (response.next_cursor ?? undefined) : undefined;
+  } while (cursor);
+
+  return ids;
+}
+
+export async function fetchNotionPageTitle(pageId: string): Promise<string | null> {
+  const notion = getNotionClient();
+  if (!notion) return null;
+
+  try {
+    const page = (await notion.pages.retrieve({
+      page_id: pageId,
+    })) as unknown as NotionPageLike;
+    const title = extractPageTitle(page);
+    return title || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function createNotionPage(params: {

@@ -125,4 +125,63 @@ describe("Schema-Agnostic Notion Adapter", () => {
       "": { select: { name: "✓" } },
     });
   });
+
+  it("detects archived/trashed pages, extracts Course relations, and auto-tags assignment exams as boss", () => {
+    const midtermPage = {
+      id: "page-midterm-1",
+      archived: false,
+      in_trash: false,
+      properties: {
+        Name: {
+          type: "title",
+          title: [{ plain_text: "CS 101 Midterm 1" }],
+        },
+        Course: {
+          type: "relation",
+          relation: [{ id: "course-page-1" }],
+        },
+        Category: {
+          type: "select",
+          select: { name: "Algorithms" },
+        },
+        Archived: {
+          type: "checkbox",
+          checkbox: true,
+        },
+      },
+    };
+
+    const extracted = extractNotionPageFields(
+      midtermPage,
+      {
+        title: "Name",
+        tags: "Category",
+      },
+      { quest_type: "main" },
+      "Assignments"
+    );
+
+    expect(extracted.questType).toBe("boss");
+    expect(extracted.isArchived).toBe(true);
+    expect(extracted.relationPageIds).toEqual(["course-page-1"]);
+    expect(extracted.tags).toEqual(["Algorithms"]);
+
+    const examplePage = {
+      id: "page-example-1",
+      properties: {
+        Name: {
+          type: "title",
+          title: [{ plain_text: "Read example notes" }],
+        },
+      },
+    };
+
+    const extractedNonExam = extractNotionPageFields(
+      examplePage,
+      { title: "Name" },
+      { quest_type: "main" },
+      "Assignments"
+    );
+    expect(extractedNonExam.questType).toBe("main");
+  });
 });

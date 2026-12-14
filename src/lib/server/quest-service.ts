@@ -1498,3 +1498,85 @@ export async function clearQuestsBySource(
     hp_reset: hpReset,
   };
 }
+
+export async function deleteQuestById(
+  id: string,
+  actor: EventActor
+): Promise<{ deleted: 1; id: string }> {
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(id)) {
+    throw new ServiceError("Quest not found.", 404);
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: deletedRows, error } = await supabase
+    .from("quests")
+    .delete()
+    .eq("id", id)
+    .select("id, title, source");
+
+  if (error) {
+    throw new ServiceError(`Failed to delete quest: ${error.message}`, 500);
+  }
+
+  if (!deletedRows || deletedRows.length === 0) {
+    throw new ServiceError("Quest not found.", 404);
+  }
+
+  const removed = deletedRows[0] as { id: string; title: string; source: string };
+
+  await appendEvent({
+    eventType: "quest_deleted",
+    actor,
+    questId: null,
+    payload: {
+      deleted_quest_id: removed.id,
+      title: removed.title,
+      source: removed.source,
+    },
+  });
+
+  return {
+    deleted: 1,
+    id: removed.id,
+  };
+}
+
+export async function deleteNotionQuestsByPageIds(
+  notionPageIds: string[],
+  actor: EventActor
+): Promise<{ deleted: number }> {
+  if (notionPageIds.length === 0) {
+    return { deleted: 0 };
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: deletedRows, error } = await supabase
+    .from("quests")
+    .delete()
+    .eq("source", "notion")
+    .in("notion_page_id", notionPageIds)
+    .select("id");
+
+  if (error) {
+    throw new ServiceError(
+      `Failed to delete Notion quests: ${error.message}`,
+      500
+    );
+  }
+
+  const deletedCount = deletedRows?.length ?? 0;
+
+  await appendEvent({
+    eventType: "notion_quests_deleted",
+    actor,
+    questId: null,
+    payload: {
+      requested: notionPageIds.length,
+      deleted: deletedCount,
+    },
+  });
+
+  return { deleted: deletedCount };
+}

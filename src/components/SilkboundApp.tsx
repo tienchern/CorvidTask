@@ -102,6 +102,12 @@ export function SilkboundApp() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingQuest, setEditingQuest] = useState<QuestRecord | null>(null);
   const [freezeModalOpen, setFreezeModalOpen] = useState(false);
+  const [lastSyncSummary, setLastSyncSummary] = useState<{
+    created: number;
+    updated: number;
+    deleted: number;
+    synced_at: string;
+  } | null>(null);
 
   // Pomodoro state
   const [pomoMode, setPomoMode] = useState<"focus" | "short_break" | "long_break">(
@@ -255,6 +261,26 @@ export function SilkboundApp() {
     () => quests.filter((q) => q.status === "active"),
     [quests]
   );
+
+  const latestSyncedAt = useMemo(() => {
+    let latestMs = 0;
+    let latestIso: string | null = null;
+    for (const s of sources) {
+      if (!s.last_synced_at) continue;
+      const ms = Date.parse(s.last_synced_at);
+      if (!Number.isNaN(ms) && ms > latestMs) {
+        latestMs = ms;
+        latestIso = s.last_synced_at;
+      }
+    }
+    if (lastSyncSummary?.synced_at) {
+      const ms = Date.parse(lastSyncSummary.synced_at);
+      if (!Number.isNaN(ms) && ms >= latestMs) {
+        latestIso = lastSyncSummary.synced_at;
+      }
+    }
+    return latestIso;
+  }, [sources, lastSyncSummary]);
 
   const handleSaveQuest = async (payload: {
     id?: string;
@@ -566,15 +592,23 @@ export function SilkboundApp() {
       const res = await apiFetch<{
         created: number;
         updated: number;
+        deleted: number;
         completed_from_notion: number;
+        synced_at: string;
         errors: Array<{ message: string }>;
       }>("/api/ui/sync/notion", {
         method: "POST",
         body: JSON.stringify(sourceId ? { source_id: sourceId } : {}),
       });
+      setLastSyncSummary({
+        created: res.created,
+        updated: res.updated,
+        deleted: res.deleted,
+        synced_at: res.synced_at,
+      });
       pushToast(
         "Notion Sync Complete",
-        `+${res.created} new, ${res.updated} updated, ${res.completed_from_notion} completed`,
+        `+${res.created} created • ${res.updated} updated • ${res.deleted} deleted`,
         res.errors.length > 0 ? "gold" : "cyan"
       );
       await loadBootstrap();
@@ -907,6 +941,11 @@ export function SilkboundApp() {
             <WishboardTab
               quests={quests}
               busyId={busyId}
+              syncBusy={globalBusy}
+              hasNotionSources={sources.some((s) => s.sync_enabled)}
+              latestSyncedAt={latestSyncedAt}
+              lastSyncSummary={lastSyncSummary}
+              onSyncNotion={() => void handleSyncNotion()}
               onNewQuest={() => {
                 setEditingQuest(null);
                 setModalOpen(true);
@@ -960,6 +999,8 @@ export function SilkboundApp() {
               sources={sources}
               events={events}
               busy={globalBusy}
+              latestSyncedAt={latestSyncedAt}
+              lastSyncSummary={lastSyncSummary}
               onSyncNotion={handleSyncNotion}
               onRunTick={handleRunTick}
               onSaveSource={handleSaveSource}

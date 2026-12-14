@@ -14,6 +14,7 @@ export interface NotionPropertyMap {
   tags?: string | null;
   url?: string | null;
   description?: string | null;
+  archived?: string | null;
 }
 
 export interface DefaultGameConfig {

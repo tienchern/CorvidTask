@@ -6,8 +6,11 @@ export interface ExtractedNotionQuest {
   description: string | null;
   dueAt: string | null;
   isDone: boolean;
+  isArchived: boolean;
+  isTrashed: boolean;
   rawStatus: string | null;
   tags: string[];
+  relationPageIds: string[];
   notionUrl: string | null;
   lastEditedAt: string | null;
   questType: QuestType;
@@ -18,6 +21,8 @@ type NotionPropertyValue = Record<string, unknown>;
 export interface NotionPageLike {
   id: string;
   url?: string;
+  archived?: boolean;
+  in_trash?: boolean;
   last_edited_time?: string;
   properties?: Record<string, NotionPropertyValue>;
 }
@@ -39,7 +44,7 @@ function getPropertyIgnoreCase(
   return key != null ? properties[key] : undefined;
 }
 
-function extractPlainText(items: unknown): string {
+export function extractPlainText(items: unknown): string {
   if (!Array.isArray(items)) return "";
   return items
     .map((item) => {
@@ -52,26 +57,80 @@ function extractPlainText(items: unknown): string {
     .trim();
 }
 
-function normalizeDueDate(start: string | null | undefined): string | null {
-  if (!start) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(start)) {
-    return new Date(`${start}T23:59:59.000Z`).toISOString();
+export function extractPageTitle(page: NotionPageLike): string {
+  const props = page.properties ?? {};
+  const anyTitle = Object.values(props).find((p) => p?.type === "title");
+  if (anyTitle && Array.isArray(anyTitle.title)) {
+    const text = extractPlainText(anyTitle.title);
+    if (text) return text;
   }
-  const parsed = Date.parse(start);
+  return "";
+}
+
+export function normalizeDueDate(start: string | null | undefined): string | null {
+  if (start == null || typeof start !== "string" || start.trim().length === 0) {
+    return null;
+  }
+  const trimmed = start.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return `${trimmed}T23:59:59.000Z`;
+  }
+  const parsed = Date.parse(trimmed);
   return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+const BOSS_TITLE_REGEX = /(?:midterm|final\s*exam|final:|\bexams?\b)/i;
+
+export function inferQuestType(params: {
+  title: string;
+  sourceLabel?: string | null;
+  defaultQuestType?: QuestType | null;
+}): QuestType {
+  const isAssignmentSource =
+    typeof params.sourceLabel === "string" &&
+    params.sourceLabel.toLowerCase().includes("assignment");
+
+  if (isAssignmentSource && BOSS_TITLE_REGEX.test(params.title)) {
+    return "boss";
+  }
+
+  return params.defaultQuestType ?? "side";
+}
+
+function collectTagsAndRelations(
+  prop: NotionPropertyValue | undefined,
+  tags: string[],
+  relationPageIds: string[]
+) {
+  if (prop == null) return;
+  if (Array.isArray(prop.multi_select)) {
+    for (const opt of prop.multi_select) {
+      const name = (opt as { name?: string })?.name;
+      if (name && !tags.includes(name)) tags.push(name);
+    }
+  } else if (prop.select && typeof prop.select === "object") {
+    const name = (prop.select as { name?: string })?.name;
+    if (name && !tags.includes(name)) tags.push(name);
+  } else if (Array.isArray(prop.relation)) {
+    for (const rel of prop.relation) {
+      const id = (rel as { id?: string })?.id;
+      if (id && !relationPageIds.includes(id)) relationPageIds.push(id);
+    }
+  }
 }
 
 export function extractNotionPageFields(
   page: NotionPageLike,
   propertyMap: NotionPropertyMap,
-  defaultGameConfig?: DefaultGameConfig | null
+  defaultGameConfig?: DefaultGameConfig | null,
+  sourceLabel?: string | null
 ): ExtractedNotionQuest {
   const props = page.properties ?? {};
 
   // Title
   const titleProp = getPropertyIgnoreCase(props, propertyMap.title);
   let title = "";
-  if (titleProp) {
+  if (titleProp != null) {
     if (Array.isArray(titleProp.title)) {
       title = extractPlainText(titleProp.title);
     } else if (Array.isArray(titleProp.rich_text)) {
@@ -79,11 +138,7 @@ export function extractNotionPageFields(
     }
   }
   if (!title) {
-    // Fallback to any property of type "title"
-    const anyTitle = Object.values(props).find((p) => p?.type === "title");
-    if (anyTitle && Array.isArray(anyTitle.title)) {
-      title = extractPlainText(anyTitle.title);
-    }
+    title = extractPageTitle(page);
   }
   if (!title) {
     title = "Untitled Wish";
@@ -92,7 +147,7 @@ export function extractNotionPageFields(
   // Description
   let description: string | null = null;
   const descProp = getPropertyIgnoreCase(props, propertyMap.description);
-  if (descProp && Array.isArray(descProp.rich_text)) {
+  if (descProp != null && Array.isArray(descProp.rich_text)) {
     const text = extractPlainText(descProp.rich_text);
     description = text || null;
   }
@@ -100,7 +155,7 @@ export function extractNotionPageFields(
   // Due Date
   let dueAt: string | null = null;
   const dueProp = getPropertyIgnoreCase(props, propertyMap.due_date);
-  if (dueProp && dueProp.date && typeof dueProp.date === "object") {
+  if (dueProp != null && dueProp.date != null && typeof dueProp.date === "object") {
     const start = (dueProp.date as { start?: string | null }).start;
     dueAt = normalizeDueDate(start);
   }
@@ -108,7 +163,7 @@ export function extractNotionPageFields(
   // Status
   let rawStatus: string | null = null;
   const statusProp = getPropertyIgnoreCase(props, propertyMap.status);
-  if (statusProp) {
+  if (statusProp != null) {
     const detectedType =
       propertyMap.status_type ??
       (typeof statusProp.type === "string" ? statusProp.type : undefined);
@@ -116,48 +171,54 @@ export function extractNotionPageFields(
       rawStatus = statusProp.checkbox ? "true" : "false";
     } else if (
       detectedType === "select" ||
-      (statusProp.select && typeof statusProp.select === "object")
+      (statusProp.select != null && typeof statusProp.select === "object")
     ) {
       rawStatus =
         (statusProp.select as { name?: string } | null)?.name ?? null;
-    } else if (statusProp.status && typeof statusProp.status === "object") {
+    } else if (statusProp.status != null && typeof statusProp.status === "object") {
       rawStatus =
         (statusProp.status as { name?: string } | null)?.name ?? null;
     }
   }
 
   const doneValues = (
-    propertyMap.done_values && propertyMap.done_values.length > 0
+    Array.isArray(propertyMap.done_values) && propertyMap.done_values.length > 0
       ? propertyMap.done_values
-      : ["Done", "Completed", "Complete", "true"]
+      : ["Done", "Completed", "Complete", "true", "✓"]
   ).map((v) => v.toLowerCase());
 
-  const isDone = rawStatus ? doneValues.includes(rawStatus.toLowerCase()) : false;
+  const isDone = rawStatus != null ? doneValues.includes(rawStatus.toLowerCase()) : false;
 
-  // Tags
+  // Archived / In Trash
+  const archivedPropName =
+    propertyMap.archived != null ? propertyMap.archived : "Archived";
+  const archivedProp = getPropertyIgnoreCase(props, archivedPropName);
+  const archivedCheckbox =
+    archivedProp != null &&
+    typeof archivedProp.checkbox === "boolean" &&
+    archivedProp.checkbox === true;
+  const isTrashed = page.in_trash === true;
+  const isArchived = page.archived === true || isTrashed || archivedCheckbox;
+
+  // Tags & Course / Project / Category relations
   const tags: string[] = [];
+  const relationPageIds: string[] = [];
+
   if (Array.isArray(defaultGameConfig?.tags)) {
     for (const t of defaultGameConfig.tags) {
       if (typeof t === "string" && !tags.includes(t)) tags.push(t);
     }
   }
-  const tagsProp = getPropertyIgnoreCase(props, propertyMap.tags);
-  if (tagsProp) {
-    if (Array.isArray(tagsProp.multi_select)) {
-      for (const opt of tagsProp.multi_select) {
-        const name = (opt as { name?: string })?.name;
-        if (name && !tags.includes(name)) tags.push(name);
-      }
-    } else if (tagsProp.select && typeof tagsProp.select === "object") {
-      const name = (tagsProp.select as { name?: string })?.name;
-      if (name && !tags.includes(name)) tags.push(name);
-    }
+
+  collectTagsAndRelations(getPropertyIgnoreCase(props, propertyMap.tags), tags, relationPageIds);
+  for (const extraPropName of ["Course", "Project", "Category"]) {
+    collectTagsAndRelations(getPropertyIgnoreCase(props, extraPropName), tags, relationPageIds);
   }
 
   // URL
   let notionUrl: string | null = page.url ?? null;
   const urlProp = getPropertyIgnoreCase(props, propertyMap.url);
-  if (urlProp && typeof urlProp.url === "string" && urlProp.url) {
+  if (urlProp != null && typeof urlProp.url === "string" && urlProp.url) {
     notionUrl = urlProp.url;
   }
 
@@ -167,11 +228,18 @@ export function extractNotionPageFields(
     description,
     dueAt,
     isDone,
+    isArchived,
+    isTrashed,
     rawStatus,
     tags,
+    relationPageIds,
     notionUrl,
     lastEditedAt: page.last_edited_time ?? null,
-    questType: defaultGameConfig?.quest_type ?? "side",
+    questType: inferQuestType({
+      title,
+      sourceLabel,
+      defaultQuestType: defaultGameConfig?.quest_type ?? "side",
+    }),
   };
 }
 
