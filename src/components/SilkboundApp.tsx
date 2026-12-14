@@ -6,12 +6,14 @@ import {
   Flame,
   LogOut,
   ScrollText,
+  Snowflake,
   Sparkles,
   Store,
   Timer,
 } from "lucide-react";
 import { AuthGate } from "@/components/AuthGate";
 import { ChronicleSyncTab } from "@/components/ChronicleSyncTab";
+import { FreezeModal } from "@/components/FreezeModal";
 import { LoomPomodoroTab } from "@/components/LoomPomodoroTab";
 import { QuestModal } from "@/components/QuestModal";
 import { ShrineRewardsTab } from "@/components/ShrineRewardsTab";
@@ -99,6 +101,7 @@ export function SilkboundApp() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingQuest, setEditingQuest] = useState<QuestRecord | null>(null);
+  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
 
   // Pomodoro state
   const [pomoMode, setPomoMode] = useState<"focus" | "short_break" | "long_break">(
@@ -587,18 +590,48 @@ export function SilkboundApp() {
     try {
       const res = await apiFetch<{
         summary: {
+          frozen?: boolean;
           overdue_penalized: number;
           dailies_reset: number;
         };
       }>("/api/ui/tick", { method: "POST" });
       pushToast(
-        "Engine Tick Applied",
-        `${res.summary.dailies_reset} dailies reset, ${res.summary.overdue_penalized} overdue checked`,
-        "gold"
+        res.summary.frozen ? "App Frozen (Tick Skipped)" : "Engine Tick Applied",
+        res.summary.frozen
+          ? "Streak and Vitality protected while Freeze Mode is active."
+          : `${res.summary.dailies_reset} dailies reset, ${res.summary.overdue_penalized} overdue checked`,
+        res.summary.frozen ? "cyan" : "gold"
       );
       await loadBootstrap();
     } catch (err) {
       handleActionError("Tick Failed", err);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleSetFreezeMode = async (input: {
+    enabled: boolean;
+    reason?: string | null;
+    until?: string | null;
+  }) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{ playerState: PlayerStateRecord }>("/api/ui/freeze", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      setPlayerState(res.playerState);
+      pushToast(
+        input.enabled ? "Freeze Mode Activated" : "Wishboard Resumed",
+        input.enabled
+          ? "Streaks and Vitality are protected while you're away."
+          : "Daily rites and deadlines are active again.",
+        input.enabled ? "cyan" : "moss"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Freeze Update Failed", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -783,9 +816,64 @@ export function SilkboundApp() {
                 <Flame className="h-3.5 w-3.5" />
                 {stats.streak_days}d
               </span>
+              <button
+                type="button"
+                disabled={globalBusy}
+                onClick={() => {
+                  if (playerState.config.freeze_mode?.enabled) {
+                    void handleSetFreezeMode({ enabled: false });
+                  } else {
+                    setFreezeModalOpen(true);
+                  }
+                }}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-sans transition ${
+                  playerState.config.freeze_mode?.enabled
+                    ? "border-[#7ecad6]/60 bg-[#7ecad6]/20 text-[#a6dee7]"
+                    : "border-[#dcd0b8]/18 bg-[#11131a] text-[#9e9687] hover:border-[#7ecad6]/45 hover:text-[#a6dee7]"
+                }`}
+                title={
+                  playerState.config.freeze_mode?.enabled
+                    ? "Freeze Mode active — click to resume"
+                    : "Freeze app for vacation or commitments"
+                }
+              >
+                <Snowflake className="h-3.5 w-3.5" />
+                <span>{playerState.config.freeze_mode?.enabled ? "Frozen" : "Freeze"}</span>
+              </button>
             </div>
           </div>
         </header>
+
+        {/* Freeze Mode Banner */}
+        {playerState.config.freeze_mode?.enabled && (
+          <div className="border-b border-[#7ecad6]/35 bg-[#7ecad6]/12 px-4 py-2">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#a6dee7]">
+                <Snowflake className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <strong>Freeze Mode Active</strong> — Streak &amp; Vitality protected
+                  {playerState.config.freeze_mode.reason
+                    ? ` (${playerState.config.freeze_mode.reason})`
+                    : ""}
+                  {playerState.config.freeze_mode.until
+                    ? ` until ${new Date(
+                        playerState.config.freeze_mode.until
+                      ).toLocaleDateString()}`
+                    : ""}
+                  .
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={globalBusy}
+                onClick={() => void handleSetFreezeMode({ enabled: false })}
+                className="rounded border border-[#7ecad6]/50 px-2.5 py-0.5 text-[11px] font-medium text-[#ece6d8] hover:bg-[#7ecad6]/20"
+              >
+                Unfreeze
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Active Mini-Pomodoro Banner when browsing other tabs */}
         {activePomodoro && tab !== "loom" && (
@@ -911,6 +999,14 @@ export function SilkboundApp() {
         sources={sources}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveQuest}
+      />
+
+      {/* Freeze Mode Modal */}
+      <FreezeModal
+        open={freezeModalOpen}
+        busy={globalBusy}
+        onClose={() => setFreezeModalOpen(false)}
+        onActivate={(input) => handleSetFreezeMode({ enabled: true, ...input })}
       />
 
       {/* Toast Stack */}

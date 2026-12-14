@@ -54,6 +54,10 @@ export function hydratePlayerState(raw: Partial<PlayerStateRecord> | null | unde
     rewards_catalog: Array.isArray(raw?.config?.rewards_catalog)
       ? [...raw.config.rewards_catalog]
       : [...DEFAULT_PLAYER_CONFIG.rewards_catalog],
+    freeze_mode: {
+      ...DEFAULT_PLAYER_CONFIG.freeze_mode,
+      ...(raw?.config?.freeze_mode ?? {}),
+    },
   };
 
   return { stats, inventory, config };
@@ -93,19 +97,32 @@ export function normalizeQuestGameData(
   return next;
 }
 
+export const DIFFICULTY_MULTIPLIERS: Record<number, number> = {
+  1: 0.5,
+  2: 1.0,
+  3: 1.6,
+  4: 2.4,
+  5: 3.5,
+};
+
+export function getDifficultyMultiplier(difficulty: number): number {
+  const clamped = Math.min(5, Math.max(1, Math.round(difficulty || 2)));
+  return DIFFICULTY_MULTIPLIERS[clamped] ?? 1.0;
+}
+
 export function computeQuestRewards(quest: {
   quest_type: QuestType;
   game_data?: QuestGameData | null;
 }): { xp: number; rosaries: number; silk: number } {
   const data = quest.game_data ?? {};
   const diff = Math.min(5, Math.max(1, Number(data.difficulty ?? 2) || 2));
-  const multiplier = 0.75 + 0.25 * diff;
+  const multiplier = getDifficultyMultiplier(diff);
 
   const baseByType: Record<string, { xp: number; rosaries: number; silk: number }> = {
-    daily: { xp: 25, rosaries: 15, silk: 12 },
-    side: { xp: 45, rosaries: 25, silk: 15 },
-    main: { xp: 90, rosaries: 55, silk: 25 },
-    boss: { xp: 180, rosaries: 120, silk: 40 },
+    daily: { xp: 20, rosaries: 10, silk: 10 },
+    side: { xp: 50, rosaries: 30, silk: 15 },
+    main: { xp: 140, rosaries: 90, silk: 30 },
+    boss: { xp: 320, rosaries: 220, silk: 50 },
   };
 
   const base = baseByType[quest.quest_type] ?? baseByType.side;
@@ -113,15 +130,15 @@ export function computeQuestRewards(quest: {
     xp:
       typeof data.xp_reward === "number" && data.xp_reward >= 0
         ? Math.round(data.xp_reward)
-        : Math.round(base.xp * multiplier),
+        : Math.max(1, Math.round(base.xp * multiplier)),
     rosaries:
       typeof data.rosary_reward === "number" && data.rosary_reward >= 0
         ? Math.round(data.rosary_reward)
-        : Math.round(base.rosaries * multiplier),
+        : Math.max(1, Math.round(base.rosaries * multiplier)),
     silk:
       typeof data.silk_reward === "number" && data.silk_reward >= 0
         ? Math.round(data.silk_reward)
-        : Math.round(base.silk * multiplier),
+        : Math.max(1, Math.round(base.silk * multiplier)),
   };
 }
 
@@ -581,9 +598,12 @@ export function applyEngineTick(
 ): {
   nextStats: PlayerStats;
   nextInventory: PlayerInventory;
+  nextFreezeMode: PlayerConfig["freeze_mode"];
   overdueQuestUpdates: Array<{ id: string; game_data: QuestGameData }>;
   dailyQuestResets: string[];
   summary: {
+    frozen: boolean;
+    auto_unfrozen: boolean;
     overdue_penalized: number;
     shielded_penalties: number;
     dailies_reset: number;
@@ -601,6 +621,51 @@ export function applyEngineTick(
   const startHp = nextStats.hp;
   const nowMs = Date.parse(nowIso);
   const today = toUtcDateKey(nowIso);
+
+  let nextFreezeMode = { ...state.config.freeze_mode };
+  let autoUnfrozen = false;
+
+  if (nextFreezeMode.enabled && nextFreezeMode.until) {
+    const untilMs = Date.parse(nextFreezeMode.until);
+    if (!Number.isNaN(untilMs) && untilMs <= nowMs) {
+      nextFreezeMode = {
+        enabled: false,
+        frozen_at: null,
+        until: null,
+        reason: null,
+      };
+      autoUnfrozen = true;
+      if (nextStats.streak_days > 0) {
+        nextStats.last_active_date = today;
+      }
+      nextStats.last_daily_reset_date = today;
+    }
+  }
+
+  if (nextFreezeMode.enabled) {
+    if (nextStats.streak_days > 0) {
+      nextStats.last_active_date = today;
+    }
+    nextStats.last_daily_reset_date = today;
+    nextStats.last_tick_at = nowIso;
+
+    return {
+      nextStats,
+      nextInventory,
+      nextFreezeMode,
+      overdueQuestUpdates: [],
+      dailyQuestResets: [],
+      summary: {
+        frozen: true,
+        auto_unfrozen: false,
+        overdue_penalized: 0,
+        shielded_penalties: 0,
+        dailies_reset: 0,
+        streak_broken: false,
+        hp_delta: 0,
+      },
+    };
+  }
 
   let overduePenalized = 0;
   let shieldedPenalties = 0;
@@ -677,9 +742,12 @@ export function applyEngineTick(
   return {
     nextStats,
     nextInventory,
+    nextFreezeMode,
     overdueQuestUpdates,
     dailyQuestResets,
     summary: {
+      frozen: false,
+      auto_unfrozen: autoUnfrozen,
       overdue_penalized: overduePenalized,
       shielded_penalties: shieldedPenalties,
       dailies_reset: dailyQuestResets.length,

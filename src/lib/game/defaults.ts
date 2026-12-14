@@ -105,4 +105,10 @@ export const DEFAULT_PLAYER_CONFIG: PlayerConfig = {
   rewards_catalog: DEFAULT_REWARDS_CATALOG,
   overdue_hp_penalty: 1,
   daily_reset_hour: 4,
+  freeze_mode: {
+    enabled: false,
+    frozen_at: null,
+    until: null,
+    reason: null,
+  },
 };

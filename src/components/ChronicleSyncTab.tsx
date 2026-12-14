@@ -431,6 +431,7 @@ export function ChronicleSyncTab({
             <li>POST /api/agent/sync/notion</li>
             <li>GET|POST /api/agent/sources</li>
             <li>POST /api/agent/tick</li>
+            <li>POST /api/agent/freeze</li>
             <li>GET /api/agent/events</li>
           </ul>
         </section>

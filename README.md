@@ -53,5 +53,5 @@ Authenticate requests with `Authorization: Bearer <HERMES_API_KEY>`:
 - `POST /api/agent/rewards/redeem` | `POST /api/agent/rewards/use`
 - `POST /api/agent/sync/notion`
 - `GET /api/agent/sources` | `POST /api/agent/sources`
-- `POST /api/agent/tick`
+- `POST /api/agent/tick` | `POST /api/agent/freeze`
 - `GET /api/agent/events`

@@ -140,6 +140,13 @@ export interface ActivePomodoroState {
   quest_title?: string | null;
 }
 
+export interface FreezeModeConfig {
+  enabled: boolean;
+  frozen_at: string | null;
+  until: string | null;
+  reason: string | null;
+}
+
 export interface PlayerConfig {
   pomodoro_focus_minutes: number;
   pomodoro_short_break_minutes: number;
@@ -148,6 +155,7 @@ export interface PlayerConfig {
   rewards_catalog: RewardCatalogItem[];
   overdue_hp_penalty: number;
   daily_reset_hour: number;
+  freeze_mode: FreezeModeConfig;
   [key: string]: unknown;
 }
 

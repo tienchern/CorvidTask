@@ -36,13 +36,18 @@ function makeQuest(overrides: Partial<QuestRecord> = {}): QuestRecord {
 }
 
 describe("Game Mechanics Engine", () => {
-  it("computes scaled rewards by quest type and difficulty", () => {
+  it("computes scaled rewards by quest type and difficulty (0.5x at 1 star up to 3.5x at 5 stars)", () => {
     const daily = computeQuestRewards({ quest_type: "daily", game_data: { difficulty: 1 } });
-    const boss = computeQuestRewards({ quest_type: "boss", game_data: { difficulty: 4 } });
+    const side = computeQuestRewards({ quest_type: "side", game_data: { difficulty: 2 } });
+    const main = computeQuestRewards({ quest_type: "main", game_data: { difficulty: 3 } });
+    const boss4 = computeQuestRewards({ quest_type: "boss", game_data: { difficulty: 4 } });
+    const boss5 = computeQuestRewards({ quest_type: "boss", game_data: { difficulty: 5 } });
 
-    expect(daily).toEqual({ xp: 25, rosaries: 15, silk: 12 });
-    expect(boss.xp).toBeGreaterThan(daily.xp * 5);
-    expect(boss.rosaries).toBeGreaterThan(150);
+    expect(daily).toEqual({ xp: 10, rosaries: 5, silk: 5 });
+    expect(side).toEqual({ xp: 50, rosaries: 30, silk: 15 });
+    expect(main).toEqual({ xp: 224, rosaries: 144, silk: 48 });
+    expect(boss4).toEqual({ xp: 768, rosaries: 528, silk: 120 });
+    expect(boss5).toEqual({ xp: 1120, rosaries: 770, silk: 175 });
   });
 
   it("levels up player, increases max HP, and upgrades rank title", () => {
@@ -58,9 +63,10 @@ describe("Game Mechanics Engine", () => {
     );
 
     expect(res.leveledUp).toBe(true);
-    expect(res.nextStats.level).toBe(2);
-    expect(res.nextStats.max_hp).toBe(6);
-    expect(res.nextStats.hp).toBe(6); // Full restore on level up
+    expect(res.nextStats.level).toBe(3);
+    expect(res.nextStats.rank_title).toBe("Wayfarer");
+    expect(res.nextStats.max_hp).toBe(7);
+    expect(res.nextStats.hp).toBe(7); // Full restore on level up
     expect(res.nextStats.quests_completed).toBe(1);
     expect(res.nextStats.streak_days).toBe(1);
   });
@@ -182,5 +188,45 @@ describe("Game Mechanics Engine", () => {
       config: { ...base.config, rewards_catalog: [] },
     });
     expect(hydratedEmpty.config.rewards_catalog).toEqual([]);
+  });
+
+  it("protects streak and skips overdue HP penalties while Freeze Mode is active", () => {
+    const base = hydratePlayerState(null);
+    base.stats.streak_days = 9;
+    base.stats.hp = 4;
+    base.stats.last_active_date = "2026-12-10";
+    base.stats.last_daily_reset_date = "2026-12-10";
+    base.config.freeze_mode = {
+      enabled: true,
+      frozen_at: "2026-12-10T12:00:00.000Z",
+      until: "2026-12-16T23:59:59.000Z",
+      reason: "Vacation",
+    };
+
+    const overdueQuest = makeQuest({
+      id: "overdue-vacay",
+      status: "active",
+      due_at: "2026-12-11T12:00:00.000Z",
+    });
+
+    // Multi-day jump during vacation freeze -> streak preserved, HP untouched
+    const frozenTick = applyEngineTick(base, [overdueQuest], "2026-12-14T12:00:00.000Z");
+    expect(frozenTick.summary.frozen).toBe(true);
+    expect(frozenTick.summary.streak_broken).toBe(false);
+    expect(frozenTick.summary.overdue_penalized).toBe(0);
+    expect(frozenTick.nextStats.streak_days).toBe(9);
+    expect(frozenTick.nextStats.hp).toBe(4);
+    expect(frozenTick.nextFreezeMode.enabled).toBe(true);
+
+    // Tick after auto-resume date -> unfreezes cleanly without breaking streak
+    const resumeTick = applyEngineTick(
+      { stats: frozenTick.nextStats, inventory: frozenTick.nextInventory, config: { ...base.config, freeze_mode: frozenTick.nextFreezeMode } },
+      [],
+      "2026-12-17T08:00:00.000Z"
+    );
+    expect(resumeTick.summary.frozen).toBe(false);
+    expect(resumeTick.summary.auto_unfrozen).toBe(true);
+    expect(resumeTick.nextFreezeMode.enabled).toBe(false);
+    expect(resumeTick.nextStats.streak_days).toBe(9);
   });
 });

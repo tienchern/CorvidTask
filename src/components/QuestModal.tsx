@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
+import { getDifficultyMultiplier } from "@/lib/game/mechanics";
 import type { NotionSourceRecord, QuestRecord, QuestType } from "@/lib/types";
 
 interface QuestModalProps {
@@ -177,7 +178,9 @@ export function QuestModal({
                   />
                 ))}
                 <span className="ml-auto font-mono text-xs text-[#9e9687]">
-                  {questType === "boss" ? `${50 + difficulty * 50} HP` : `x${(0.75 + 0.25 * difficulty).toFixed(2)}`}
+                  {questType === "boss"
+                    ? `${50 + difficulty * 50} HP`
+                    : `x${getDifficultyMultiplier(difficulty).toFixed(2)}`}
                 </span>
               </div>
             </div>

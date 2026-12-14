@@ -88,3 +88,9 @@ export const updateRewardSchema = z.object({
     .optional(),
   effect_value: z.number().int().min(1).max(20).optional(),
 });
+
+export const freezeModeSchema = z.object({
+  enabled: z.boolean(),
+  reason: z.string().max(160).nullable().optional(),
+  until: z.string().nullable().optional(),
+});

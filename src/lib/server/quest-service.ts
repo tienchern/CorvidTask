@@ -1054,6 +1054,10 @@ export async function runEngineTick(actor: EventActor) {
   const savedPlayer = await savePlayerState(playerState.id, {
     stats: tick.nextStats,
     inventory: tick.nextInventory,
+    config: {
+      ...playerState.config,
+      freeze_mode: tick.nextFreezeMode,
+    },
   });
 
   await appendEvent({
@@ -1066,6 +1070,55 @@ export async function runEngineTick(actor: EventActor) {
     playerState: savedPlayer,
     summary: tick.summary,
   };
+}
+
+export async function setFreezeMode(
+  input: {
+    enabled: boolean;
+    reason?: string | null;
+    until?: string | null;
+  },
+  actor: EventActor
+): Promise<PlayerStateRecord> {
+  const playerState = await ensurePlayerState();
+  const nowIso = new Date().toISOString();
+  const today = nowIso.slice(0, 10);
+
+  const nextFreeze = input.enabled
+    ? {
+        enabled: true,
+        frozen_at: nowIso,
+        until: input.until ?? null,
+        reason: input.reason?.trim() ? input.reason.trim() : null,
+      }
+    : {
+        enabled: false,
+        frozen_at: null,
+        until: null,
+        reason: null,
+      };
+
+  const nextStats = { ...playerState.stats };
+  if (nextStats.streak_days > 0) {
+    nextStats.last_active_date = today;
+  }
+  nextStats.last_daily_reset_date = today;
+
+  const saved = await savePlayerState(playerState.id, {
+    stats: nextStats,
+    config: {
+      ...playerState.config,
+      freeze_mode: nextFreeze,
+    },
+  });
+
+  await appendEvent({
+    eventType: input.enabled ? "app_frozen" : "app_unfrozen",
+    actor,
+    payload: nextFreeze,
+  });
+
+  return saved;
 }
 
 export async function getAgentStateSummary() {
