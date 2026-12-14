@@ -403,7 +403,13 @@ export function LoomPomodoroTab({
               )}
             </div>
             <FiligreeDivider className="my-3" />
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div
+              className={`grid gap-2.5 text-xs ${
+                previewYield.bossDamage > 0 || (boundQuest && isFocus)
+                  ? "grid-cols-2"
+                  : "grid-cols-3"
+              }`}
+            >
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
                 <div className="text-[10px] uppercase text-[#9e9687]">Experience</div>
                 <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#7ecad6]">
@@ -417,28 +423,34 @@ export function LoomPomodoroTab({
                 </div>
               </div>
               <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
-                <div className="text-[10px] uppercase text-[#9e9687]">Silk Charge</div>
-                <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#ece6d8]">
-                  <Flame className="h-3.5 w-3.5 text-[#e45063]" />+{previewYield.silk}
+                <div className="text-[10px] uppercase text-[#9e9687]">Silk</div>
+                <div className="mt-0.5 flex items-baseline gap-1.5 font-mono text-sm font-semibold text-[#ece6d8]">
+                  <span className="inline-flex items-center gap-1">
+                    <Flame className="h-3.5 w-3.5 text-[#e45063]" />+{previewYield.silk}
+                  </span>
+                  <span className="text-[10px] font-normal text-[#9e9687]">
+                    → {Math.min(stats.max_silk, stats.silk + previewYield.silk)}/{stats.max_silk}
+                  </span>
                 </div>
               </div>
-              <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
-                <div className="text-[10px] uppercase text-[#9e9687]">
-                  {previewYield.bossDamage > 0 ? "Boss Strike" : "Silk Pool"}
+              {previewYield.bossDamage > 0 ? (
+                <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
+                  <div className="text-[10px] uppercase text-[#9e9687]">Boss Strike</div>
+                  <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#f2cb79]">
+                    <Swords className="h-3.5 w-3.5" />-{previewYield.bossDamage} HP
+                  </div>
                 </div>
-                <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold">
-                  {previewYield.bossDamage > 0 ? (
-                    <>
-                      <Swords className="h-3.5 w-3.5 text-[#f2cb79]" />
-                      <span className="text-[#f2cb79]">-{previewYield.bossDamage} HP</span>
-                    </>
-                  ) : (
-                    <span className="text-[#9e9687]">
-                      {stats.silk}/{stats.max_silk}
-                    </span>
-                  )}
-                </div>
-              </div>
+              ) : (
+                boundQuest &&
+                isFocus && (
+                  <div className="rounded border border-[#dcd0b8]/12 bg-[#0b0d13]/75 p-2.5">
+                    <div className="text-[10px] uppercase text-[#9e9687]">Work Log</div>
+                    <div className="mt-0.5 flex items-center gap-1 font-mono text-sm font-semibold text-[#a6dee7]">
+                      +{effectiveDuration}m
+                    </div>
+                  </div>
+                )
+              )}
             </div>
             {previewYield.appliedBuffs.length > 0 && (
               <p className="mt-2.5 font-mono text-[10px] text-[#7ecad6]">
