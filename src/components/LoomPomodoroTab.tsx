@@ -2,6 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  Bell,
+  BellOff,
+  BellRing,
   CheckCircle2,
   Flame,
   Heart,
@@ -36,11 +39,14 @@ interface LoomPomodoroTabProps {
   activeQuests: QuestRecord[];
   playerState: PlayerStateRecord;
   soundEnabled: boolean;
+  notificationsEnabled: boolean;
+  notificationPermission: NotificationPermission | "unsupported";
   busy: boolean;
   onSelectMode: (mode: "focus" | "short_break" | "long_break") => void;
   onChangeCustomMinutes: (mins: number) => void;
   onChangeBoundQuest: (questId: string) => void;
   onToggleSound: () => void;
+  onToggleNotifications: () => void;
   onStart: () => void;
   onComplete: () => void;
   onCancel: () => void;
@@ -63,11 +69,14 @@ export function LoomPomodoroTab({
   activeQuests,
   playerState,
   soundEnabled,
+  notificationsEnabled,
+  notificationPermission,
   busy,
   onSelectMode,
   onChangeCustomMinutes,
   onChangeBoundQuest,
   onToggleSound,
+  onToggleNotifications,
   onStart,
   onComplete,
   onCancel,
@@ -140,23 +149,66 @@ export function LoomPomodoroTab({
             Complete focus cycles to earn XP, Rosaries, and Silk—then spend Silk to heal or surge payouts.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onToggleSound}
-          className="inline-flex items-center gap-1.5 rounded border border-[#dcd0b8]/20 bg-[#11131a] px-3 py-1.5 text-xs text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
-        >
-          {soundEnabled ? (
-            <>
-              <Volume2 className="h-3.5 w-3.5 text-[#7ecad6]" />
-              Chime On
-            </>
-          ) : (
-            <>
-              <VolumeX className="h-3.5 w-3.5" />
-              Muted
-            </>
+        <div className="flex flex-wrap items-center gap-2">
+          {notificationPermission !== "unsupported" && (
+            <button
+              type="button"
+              onClick={onToggleNotifications}
+              title={
+                notificationPermission === "denied"
+                  ? "Allow notifications in browser site settings"
+                  : "Toggle browser/OS notifications when Loom finishes"
+              }
+              className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs transition ${
+                notificationPermission === "granted" && notificationsEnabled
+                  ? "border-[#d9a648]/45 bg-[#d9a648]/12 text-[#f2cb79] hover:bg-[#d9a648]/20"
+                  : notificationPermission === "default"
+                    ? "border-[#7ecad6]/40 bg-[#7ecad6]/10 text-[#a6dee7] hover:bg-[#7ecad6]/20"
+                    : "border-[#dcd0b8]/20 bg-[#11131a] text-[#9e9687] hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
+              }`}
+            >
+              {notificationPermission === "denied" ? (
+                <>
+                  <BellOff className="h-3.5 w-3.5 text-[#e45063]" />
+                  Alerts Blocked
+                </>
+              ) : notificationPermission === "default" ? (
+                <>
+                  <Bell className="h-3.5 w-3.5 text-[#7ecad6]" />
+                  Enable Alerts
+                </>
+              ) : notificationsEnabled ? (
+                <>
+                  <BellRing className="h-3.5 w-3.5 text-[#d9a648]" />
+                  Alerts On
+                </>
+              ) : (
+                <>
+                  <BellOff className="h-3.5 w-3.5" />
+                  Alerts Off
+                </>
+              )}
+            </button>
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className="inline-flex items-center gap-1.5 rounded border border-[#dcd0b8]/20 bg-[#11131a] px-3 py-1.5 text-xs text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
+          >
+            {soundEnabled ? (
+              <>
+                <Volume2 className="h-3.5 w-3.5 text-[#7ecad6]" />
+                Chime On
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-3.5 w-3.5" />
+                Muted
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

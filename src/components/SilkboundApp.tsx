@@ -19,6 +19,13 @@ import { QuestModal } from "@/components/QuestModal";
 import { ShrineRewardsTab } from "@/components/ShrineRewardsTab";
 import { RosaryIcon, ShellMasks } from "@/components/SilksongOrnaments";
 import { WishboardTab } from "@/components/WishboardTab";
+import {
+  getNotificationPermission,
+  playBellChime,
+  requestNotificationPermission,
+  showLoomNotification,
+  unlockBellAudio,
+} from "@/lib/notifications";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   EventLogRecord,
@@ -40,33 +47,7 @@ interface ToastMessage {
   tone?: "crimson" | "gold" | "cyan" | "moss";
 }
 
-function playBellChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const notes = [523.25, 659.25, 783.99];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.14;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.9);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.95);
-    });
-  } catch {
-    // Ignore autoplay restrictions
-  }
-}
+const DEFAULT_PAGE_TITLE = "Wishboard — Focus & Quest Ledger";
 
 async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -119,6 +100,11 @@ export function SilkboundApp() {
   const [customMinutes, setCustomMinutes] = useState(25);
   const [boundQuestId, setBoundQuestId] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
+  const [tabAlertTitle, setTabAlertTitle] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const autoCompletedRef = useRef<string | null>(null);
 
@@ -186,9 +172,97 @@ export function SilkboundApp() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+    setNotificationPermission(getNotificationPermission());
+    try {
+      const stored = window.localStorage.getItem("loom_notifications_enabled_v1");
+      if (stored === "false") {
+        setNotificationsEnabled(false);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const syncVisibilityAndPerm = () => {
+      setNotificationPermission(getNotificationPermission());
+      if (!document.hidden) {
+        setTabAlertTitle(null);
+      }
+    };
+    window.addEventListener("focus", syncVisibilityAndPerm);
+    document.addEventListener("visibilitychange", syncVisibilityAndPerm);
+    return () => {
+      window.removeEventListener("focus", syncVisibilityAndPerm);
+      document.removeEventListener("visibilitychange", syncVisibilityAndPerm);
+    };
   }, [loadBootstrap]);
 
   const activePomodoro = playerState?.config.active_pomodoro ?? null;
+
+  const handleToggleNotifications = useCallback(async () => {
+    const current = getNotificationPermission();
+    setNotificationPermission(current);
+
+    if (current === "unsupported") {
+      pushToast(
+        "Notifications Unsupported",
+        "Your browser does not support desktop or PWA alerts.",
+        "crimson"
+      );
+      return;
+    }
+
+    if (current === "denied") {
+      pushToast(
+        "Notifications Blocked",
+        "Enable notification permissions in your browser site settings.",
+        "crimson"
+      );
+      return;
+    }
+
+    if (current === "default") {
+      const nextPerm = await requestNotificationPermission();
+      setNotificationPermission(nextPerm);
+      if (nextPerm === "granted") {
+        setNotificationsEnabled(true);
+        try {
+          window.localStorage.setItem("loom_notifications_enabled_v1", "true");
+        } catch {
+          // Ignore storage errors
+        }
+        await showLoomNotification({
+          title: "Loom Alerts Enabled",
+          body: "You'll receive a notification whenever a Loom timer finishes.",
+          tag: "wishboard-loom-test",
+        });
+        pushToast("Loom Alerts Enabled", "System notifications are now active.", "gold");
+      } else {
+        pushToast(
+          "Permission Not Granted",
+          "Browser alerts remain off until allowed.",
+          "crimson"
+        );
+      }
+      return;
+    }
+
+    setNotificationsEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("loom_notifications_enabled_v1", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      pushToast(
+        next ? "Loom Alerts On" : "Loom Alerts Muted",
+        next
+          ? "Browser notifications will fire when Loom finishes."
+          : "Only in-app toasts and chime (if enabled) will run.",
+        "cyan"
+      );
+      return next;
+    });
+  }, [pushToast]);
 
   const handleCompletePomodoro = useCallback(async () => {
     setGlobalBusy(true);
@@ -214,19 +288,41 @@ export function SilkboundApp() {
       if (soundEnabled) playBellChime();
       setPlayerState(res.playerState);
       const parts = [`+${res.rewards.xp} XP`, `+${res.rewards.rosaries} Rosaries`];
+      if (res.rewards.silk > 0) parts.push(`+${res.rewards.silk} Silk`);
       if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} HP`);
       if (res.bossDamage > 0) parts.push(`-${res.bossDamage} Boss HP`);
       if (res.bossCycleBroken) parts.push(`Cycle #${res.bossCyclesCompleted} Reset`);
 
+      const noteTitle = res.bossCycleBroken
+        ? `Boss Cycle #${res.bossCyclesCompleted} Broken!`
+        : res.leveledUp
+          ? `Reached Level ${res.playerState.stats.level}!`
+          : activePomodoro?.mode === "short_break"
+            ? "Short Break Complete"
+            : activePomodoro?.mode === "long_break"
+              ? "Long Break Complete"
+              : "Focus Session Complete";
+
+      const detailLine = res.boundQuest
+        ? `${res.boundQuest.title} — ${parts.join(" • ")}`
+        : parts.join(" • ");
+
       pushToast(
-        res.bossCycleBroken
-          ? `Boss Cycle #${res.bossCyclesCompleted} Broken!`
-          : res.leveledUp
-            ? `Reached Level ${res.playerState.stats.level}!`
-            : "Focus Session Complete",
+        noteTitle,
         parts.join(" • "),
         res.bossCycleBroken || res.leveledUp ? "gold" : "cyan"
       );
+
+      if (notificationsEnabled && getNotificationPermission() === "granted") {
+        void showLoomNotification({
+          title: noteTitle,
+          body: detailLine,
+        });
+      }
+
+      if (typeof document !== "undefined" && document.hidden) {
+        setTabAlertTitle(`🔔 ${noteTitle}`);
+      }
 
       await loadBootstrap();
     } catch (err) {
@@ -234,7 +330,14 @@ export function SilkboundApp() {
     } finally {
       setGlobalBusy(false);
     }
-  }, [soundEnabled, pushToast, loadBootstrap, handleActionError]);
+  }, [
+    soundEnabled,
+    notificationsEnabled,
+    activePomodoro?.mode,
+    pushToast,
+    loadBootstrap,
+    handleActionError,
+  ]);
 
   // Countdown tick for active server-authoritative Pomodoro
   useEffect(() => {
@@ -249,18 +352,45 @@ export function SilkboundApp() {
       return Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
     };
 
-    setRemainingSeconds(computeRemaining());
-    const interval = setInterval(() => {
+    const tickTimer = () => {
       const rem = computeRemaining();
       setRemainingSeconds(rem);
       if (rem === 0 && autoCompletedRef.current !== activePomodoro.id) {
         autoCompletedRef.current = activePomodoro.id;
         void handleCompletePomodoro();
       }
-    }, 1000);
+    };
 
-    return () => clearInterval(interval);
+    tickTimer();
+    const interval = setInterval(tickTimer, 1000);
+    document.addEventListener("visibilitychange", tickTimer);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", tickTimer);
+    };
   }, [activePomodoro, handleCompletePomodoro]);
+
+  // Live countdown & completion alert in browser tab title
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (activePomodoro && remainingSeconds > 0) {
+      const mins = Math.floor(remainingSeconds / 60);
+      const secs = remainingSeconds % 60;
+      const clock = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      const modeLabel =
+        activePomodoro.mode === "focus"
+          ? "Focus"
+          : activePomodoro.mode === "short_break"
+            ? "Break"
+            : "Long Break";
+      document.title = `[${clock}] ${modeLabel} — Wishboard`;
+    } else if (tabAlertTitle) {
+      document.title = `${tabAlertTitle} — Wishboard`;
+    } else {
+      document.title = DEFAULT_PAGE_TITLE;
+    }
+  }, [activePomodoro, remainingSeconds, tabAlertTitle]);
 
   const activeQuests = useMemo(
     () => quests.filter((q) => q.status === "active"),
@@ -491,6 +621,8 @@ export function SilkboundApp() {
   };
 
   const handleStartPomodoro = async () => {
+    unlockBellAudio();
+    setTabAlertTitle(null);
     setGlobalBusy(true);
     try {
       const safeMinutes = Math.min(180, Math.max(1, Math.round(customMinutes || 25)));
@@ -1142,11 +1274,20 @@ export function SilkboundApp() {
               activeQuests={activeQuests}
               playerState={playerState}
               soundEnabled={soundEnabled}
+              notificationsEnabled={notificationsEnabled}
+              notificationPermission={notificationPermission}
               busy={globalBusy}
               onSelectMode={handleSelectPomoMode}
               onChangeCustomMinutes={setCustomMinutes}
               onChangeBoundQuest={setBoundQuestId}
-              onToggleSound={() => setSoundEnabled((s) => !s)}
+              onToggleSound={() => {
+                setSoundEnabled((s) => {
+                  const next = !s;
+                  if (next) unlockBellAudio();
+                  return next;
+                });
+              }}
+              onToggleNotifications={() => void handleToggleNotifications()}
               onStart={handleStartPomodoro}
               onComplete={handleCompletePomodoro}
               onCancel={handleCancelPomodoro}
