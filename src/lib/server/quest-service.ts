@@ -3,10 +3,13 @@ import {
   applyPomodoroCompletion,
   applyQuestCompletion,
   applyQuestFailure,
+  buildRewardEffect,
+  consumeInventoryEntry,
+  deleteRewardFromCatalogList,
   hydratePlayerState,
   normalizeQuestGameData,
   redeemRewardFromCatalog,
-  consumeInventoryEntry,
+  updateRewardInCatalogList,
 } from "@/lib/game/mechanics";
 import { createNotionPage, updateNotionPage } from "@/lib/notion/client";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -893,18 +896,22 @@ export async function addCustomRewardToCatalog(
     description: string;
     cost_rosaries: number;
     category?: "irl" | "relic" | "consumable";
+    icon?: string;
+    effect_type?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost";
+    effect_value?: number;
   },
   actor: EventActor
 ): Promise<{ playerState: PlayerStateRecord; reward: RewardCatalogItem }> {
   const playerState = await ensurePlayerState();
+  const category = input.category ?? "irl";
   const reward: RewardCatalogItem = {
     id: `custom-${Date.now()}`,
     title: input.title.trim(),
-    description: input.description.trim() || "Custom personal reward.",
+    description: input.description.trim() || "Personal reward.",
     cost_rosaries: Math.max(5, Math.round(input.cost_rosaries)),
-    category: input.category ?? "irl",
-    icon: "sparkles",
-    effect: { type: "irl_treat" },
+    category,
+    icon: input.icon ?? (category === "irl" ? "sparkles" : category === "consumable" ? "heart" : "gem"),
+    effect: buildRewardEffect(category, input.effect_type, input.effect_value),
   };
 
   const saved = await savePlayerState(playerState.id, {
@@ -921,10 +928,88 @@ export async function addCustomRewardToCatalog(
       reward_id: reward.id,
       title: reward.title,
       cost_rosaries: reward.cost_rosaries,
+      category: reward.category,
     },
   });
 
   return { playerState: saved, reward };
+}
+
+export async function updateRewardInCatalog(
+  rewardId: string,
+  patch: {
+    title?: string;
+    description?: string;
+    cost_rosaries?: number;
+    category?: "irl" | "relic" | "consumable";
+    icon?: string;
+    effect_type?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost";
+    effect_value?: number;
+  },
+  actor: EventActor
+): Promise<{ playerState: PlayerStateRecord; reward: RewardCatalogItem }> {
+  const playerState = await ensurePlayerState();
+  const res = updateRewardInCatalogList(
+    playerState.config.rewards_catalog,
+    rewardId,
+    patch
+  );
+
+  if (!res.ok) {
+    throw new ServiceError(res.error, 404);
+  }
+
+  const saved = await savePlayerState(playerState.id, {
+    config: {
+      ...playerState.config,
+      rewards_catalog: res.nextCatalog,
+    },
+  });
+
+  await appendEvent({
+    eventType: "reward_catalog_updated",
+    actor,
+    payload: {
+      reward_id: res.reward.id,
+      title: res.reward.title,
+      cost_rosaries: res.reward.cost_rosaries,
+    },
+  });
+
+  return { playerState: saved, reward: res.reward };
+}
+
+export async function deleteRewardFromCatalog(
+  rewardId: string,
+  actor: EventActor
+): Promise<{ playerState: PlayerStateRecord; removed: RewardCatalogItem }> {
+  const playerState = await ensurePlayerState();
+  const res = deleteRewardFromCatalogList(
+    playerState.config.rewards_catalog,
+    rewardId
+  );
+
+  if (!res.ok) {
+    throw new ServiceError(res.error, 404);
+  }
+
+  const saved = await savePlayerState(playerState.id, {
+    config: {
+      ...playerState.config,
+      rewards_catalog: res.nextCatalog,
+    },
+  });
+
+  await appendEvent({
+    eventType: "reward_catalog_deleted",
+    actor,
+    payload: {
+      reward_id: res.removed.id,
+      title: res.removed.title,
+    },
+  });
+
+  return { playerState: saved, removed: res.removed };
 }
 
 export async function runEngineTick(actor: EventActor) {

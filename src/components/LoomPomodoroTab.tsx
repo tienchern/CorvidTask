@@ -249,7 +249,7 @@ export function LoomPomodoroTab({
           {/* Duration Quick Presets when Idle */}
           {!activePomodoro && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
-              {(isFocus ? [15, 25, 45, 60] : [5, 10, 15, 20]).map((mins) => (
+              {(isFocus ? [1, 15, 25, 45, 60] : [5, 10, 15, 20]).map((mins) => (
                 <button
                   key={mins}
                   type="button"
@@ -263,6 +263,23 @@ export function LoomPomodoroTab({
                   {mins}m
                 </button>
               ))}
+              <label className="ml-1 inline-flex items-center gap-1 rounded border border-[#dcd0b8]/15 bg-[#0b0d13] px-2 py-0.5 font-mono text-xs text-[#9e9687]">
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={customMinutes}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (!Number.isNaN(val)) {
+                      onChangeCustomMinutes(Math.min(180, Math.max(1, Math.round(val))));
+                    }
+                  }}
+                  aria-label="Custom minutes"
+                  className="w-10 bg-transparent text-center text-[#ece6d8] focus:outline-none"
+                />
+                <span>m</span>
+              </label>
             </div>
           )}
 

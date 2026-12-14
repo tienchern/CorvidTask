@@ -70,4 +70,21 @@ export const createCustomRewardSchema = z.object({
   description: z.string().max(400).default(""),
   cost_rosaries: z.number().int().min(5).max(10000),
   category: z.enum(["irl", "relic", "consumable"]).default("irl"),
+  icon: z.string().max(32).optional(),
+  effect_type: z
+    .enum(["irl_treat", "heal_full", "streak_shield", "rosary_boost", "xp_boost"])
+    .optional(),
+  effect_value: z.number().int().min(1).max(20).optional(),
+});
+
+export const updateRewardSchema = z.object({
+  title: z.string().min(1).max(120).optional(),
+  description: z.string().max(400).optional(),
+  cost_rosaries: z.number().int().min(5).max(10000).optional(),
+  category: z.enum(["irl", "relic", "consumable"]).optional(),
+  icon: z.string().max(32).optional(),
+  effect_type: z
+    .enum(["irl_treat", "heal_full", "streak_shield", "rosary_boost", "xp_boost"])
+    .optional(),
+  effect_value: z.number().int().min(1).max(20).optional(),
 });

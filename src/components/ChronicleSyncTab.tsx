@@ -424,6 +424,10 @@ export function ChronicleSyncTab({
             <li>PATCH /api/agent/quests/:id</li>
             <li>POST /api/agent/quests/:id/complete</li>
             <li>POST /api/agent/quests/:id/fail</li>
+            <li>GET|POST /api/agent/rewards</li>
+            <li>PATCH|DELETE /api/agent/rewards/:id</li>
+            <li>POST /api/agent/rewards/redeem</li>
+            <li>POST /api/agent/rewards/use</li>
             <li>POST /api/agent/sync/notion</li>
             <li>GET|POST /api/agent/sources</li>
             <li>POST /api/agent/tick</li>

@@ -48,6 +48,9 @@ Authenticate requests with `Authorization: Bearer <HERMES_API_KEY>`:
 - `PATCH /api/agent/quests/:id`
 - `POST /api/agent/quests/:id/complete`
 - `POST /api/agent/quests/:id/fail`
+- `GET /api/agent/rewards` | `POST /api/agent/rewards`
+- `PATCH /api/agent/rewards/:id` | `DELETE /api/agent/rewards/:id`
+- `POST /api/agent/rewards/redeem` | `POST /api/agent/rewards/use`
 - `POST /api/agent/sync/notion`
 - `GET /api/agent/sources` | `POST /api/agent/sources`
 - `POST /api/agent/tick`

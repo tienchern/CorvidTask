@@ -51,10 +51,9 @@ export function hydratePlayerState(raw: Partial<PlayerStateRecord> | null | unde
   const config: PlayerConfig = {
     ...DEFAULT_PLAYER_CONFIG,
     ...(raw?.config ?? {}),
-    rewards_catalog:
-      Array.isArray(raw?.config?.rewards_catalog) && raw.config.rewards_catalog.length > 0
-        ? [...raw.config.rewards_catalog]
-        : [...DEFAULT_PLAYER_CONFIG.rewards_catalog],
+    rewards_catalog: Array.isArray(raw?.config?.rewards_catalog)
+      ? [...raw.config.rewards_catalog]
+      : [...DEFAULT_PLAYER_CONFIG.rewards_catalog],
   };
 
   return { stats, inventory, config };
@@ -687,5 +686,87 @@ export function applyEngineTick(
       streak_broken: streakBroken,
       hp_delta: nextStats.hp - startHp,
     },
+  };
+}
+
+export function buildRewardEffect(
+  category: "irl" | "relic" | "consumable",
+  effectType?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost",
+  effectValue?: number
+): RewardCatalogItem["effect"] {
+  const chosen =
+    effectType ??
+    (category === "irl"
+      ? "irl_treat"
+      : category === "consumable"
+        ? "heal_full"
+        : "rosary_boost");
+
+  if (chosen === "streak_shield") {
+    return { type: "streak_shield", value: Math.max(1, effectValue ?? 1) };
+  }
+  if (chosen === "rosary_boost" || chosen === "xp_boost") {
+    return { type: chosen, value: Math.max(1, effectValue ?? 3) };
+  }
+  return { type: chosen };
+}
+
+export function updateRewardInCatalogList(
+  catalog: RewardCatalogItem[],
+  rewardId: string,
+  patch: {
+    title?: string;
+    description?: string;
+    cost_rosaries?: number;
+    category?: "irl" | "relic" | "consumable";
+    icon?: string;
+    effect_type?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost";
+    effect_value?: number;
+  }
+): { ok: true; nextCatalog: RewardCatalogItem[]; reward: RewardCatalogItem } | { ok: false; error: string } {
+  const idx = catalog.findIndex((item) => item.id === rewardId);
+  if (idx === -1) {
+    return { ok: false, error: "Reward not found in Shrine catalog." };
+  }
+
+  const existing = catalog[idx];
+  const nextCategory = patch.category ?? existing.category;
+  const nextEffect =
+    patch.effect_type !== undefined || patch.category !== undefined || patch.effect_value !== undefined
+      ? buildRewardEffect(
+          nextCategory,
+          patch.effect_type ?? (patch.category ? undefined : existing.effect?.type),
+          patch.effect_value ?? existing.effect?.value
+        )
+      : existing.effect;
+
+  const updated: RewardCatalogItem = {
+    ...existing,
+    ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+    ...(patch.description !== undefined ? { description: patch.description.trim() } : {}),
+    ...(patch.cost_rosaries !== undefined
+      ? { cost_rosaries: Math.max(5, Math.round(patch.cost_rosaries)) }
+      : {}),
+    category: nextCategory,
+    ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+    effect: nextEffect,
+  };
+
+  const nextCatalog = catalog.map((item, i) => (i === idx ? updated : item));
+  return { ok: true, nextCatalog, reward: updated };
+}
+
+export function deleteRewardFromCatalogList(
+  catalog: RewardCatalogItem[],
+  rewardId: string
+): { ok: true; nextCatalog: RewardCatalogItem[]; removed: RewardCatalogItem } | { ok: false; error: string } {
+  const removed = catalog.find((item) => item.id === rewardId);
+  if (!removed) {
+    return { ok: false, error: "Reward not found in Shrine catalog." };
+  }
+  return {
+    ok: true,
+    nextCatalog: catalog.filter((item) => item.id !== rewardId),
+    removed,
   };
 }

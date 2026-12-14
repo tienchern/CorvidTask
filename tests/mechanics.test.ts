@@ -5,10 +5,12 @@ import {
   applyQuestCompletion,
   applyQuestFailure,
   computeQuestRewards,
+  consumeInventoryEntry,
+  deleteRewardFromCatalogList,
   hydratePlayerState,
   normalizeQuestGameData,
   redeemRewardFromCatalog,
-  consumeInventoryEntry,
+  updateRewardInCatalogList,
 } from "@/lib/game/mechanics";
 import type { QuestRecord } from "@/lib/types";
 
@@ -156,5 +158,29 @@ describe("Game Mechanics Engine", () => {
     );
     expect(secondTick.summary.overdue_penalized).toBe(0);
     expect(secondTick.nextStats.hp).toBe(4);
+  });
+
+  it("updates and deletes rewards in catalog and preserves empty catalog on hydrate", () => {
+    const base = hydratePlayerState(null);
+    const updated = updateRewardInCatalogList(base.config.rewards_catalog, "irl-tea-ritual", {
+      title: "Matcha Latte",
+      cost_rosaries: 35,
+      category: "irl",
+    });
+
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.reward.title).toBe("Matcha Latte");
+    expect(updated.reward.cost_rosaries).toBe(35);
+
+    const deleted = deleteRewardFromCatalogList(updated.nextCatalog, "irl-tea-ritual");
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.nextCatalog.some((r) => r.id === "irl-tea-ritual")).toBe(false);
+
+    const hydratedEmpty = hydratePlayerState({
+      config: { ...base.config, rewards_catalog: [] },
+    });
+    expect(hydratedEmpty.config.rewards_catalog).toEqual([]);
   });
 });

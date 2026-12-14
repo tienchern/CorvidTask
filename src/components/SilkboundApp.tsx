@@ -123,6 +123,19 @@ export function SilkboundApp() {
     []
   );
 
+  const handleActionError = useCallback(
+    (title: string, err: unknown) => {
+      const status = (err as { status?: number } | null)?.status;
+      const msg = err instanceof Error ? err.message : "Request failed";
+      if (status === 401) {
+        setAuthError(msg);
+        return;
+      }
+      pushToast(title, msg, "crimson");
+    },
+    [pushToast]
+  );
+
   const loadBootstrap = useCallback(async () => {
     try {
       const data = await apiFetch<{
@@ -203,15 +216,11 @@ export function SilkboundApp() {
 
       await loadBootstrap();
     } catch (err) {
-      pushToast(
-        "Pomodoro Claim Failed",
-        err instanceof Error ? err.message : "Error",
-        "crimson"
-      );
+      handleActionError("Pomodoro Claim Failed", err);
     } finally {
       setGlobalBusy(false);
     }
-  }, [soundEnabled, pushToast, loadBootstrap]);
+  }, [soundEnabled, pushToast, loadBootstrap, handleActionError]);
 
   // Countdown tick for active server-authoritative Pomodoro
   useEffect(() => {
@@ -308,11 +317,7 @@ export function SilkboundApp() {
       }
       await loadBootstrap();
     } catch (err) {
-      pushToast(
-        "Completion Failed",
-        err instanceof Error ? err.message : "Error",
-        "crimson"
-      );
+      handleActionError("Completion Failed", err);
     } finally {
       setBusyId(null);
     }
@@ -341,6 +346,8 @@ export function SilkboundApp() {
         "crimson"
       );
       await loadBootstrap();
+    } catch (err) {
+      handleActionError("Action Failed", err);
     } finally {
       setBusyId(null);
     }
@@ -355,6 +362,8 @@ export function SilkboundApp() {
       });
       pushToast("Wish Reopened", "Returned to the active Wishboard.", "cyan");
       await loadBootstrap();
+    } catch (err) {
+      handleActionError("Reopen Failed", err);
     } finally {
       setBusyId(null);
     }
@@ -383,19 +392,28 @@ export function SilkboundApp() {
   const handleStartPomodoro = async () => {
     setGlobalBusy(true);
     try {
+      const safeMinutes = Math.min(180, Math.max(1, Math.round(customMinutes || 25)));
       const res = await apiFetch<{ playerState: PlayerStateRecord }>(
         "/api/ui/pomodoro/start",
         {
           method: "POST",
           body: JSON.stringify({
             mode: pomoMode,
-            duration_minutes: customMinutes,
+            duration_minutes: safeMinutes,
             quest_id: boundQuestId || null,
           }),
         }
       );
+      const started = res.playerState.config.active_pomodoro;
+      if (started) {
+        setRemainingSeconds(
+          Math.max(1, Math.ceil((Date.parse(started.ends_at) - Date.now()) / 1000))
+        );
+      }
       setPlayerState(res.playerState);
-      pushToast("Loom Started", `${customMinutes}m ${pomoMode.replace("_", " ")}`, "cyan");
+      pushToast("Loom Started", `${safeMinutes}m ${pomoMode.replace("_", " ")}`, "cyan");
+    } catch (err) {
+      handleActionError("Could Not Start Loom", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -410,6 +428,8 @@ export function SilkboundApp() {
       );
       setPlayerState(res.playerState);
       pushToast("Session Cancelled", "Focus session ended early.", "crimson");
+    } catch (err) {
+      handleActionError("Could Not Cancel Loom", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -433,11 +453,7 @@ export function SilkboundApp() {
       );
       await loadBootstrap();
     } catch (err) {
-      pushToast(
-        "Redemption Blocked",
-        err instanceof Error ? err.message : "Error",
-        "crimson"
-      );
+      handleActionError("Redemption Blocked", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -456,6 +472,8 @@ export function SilkboundApp() {
       setPlayerState(res.playerState);
       pushToast("Reward Claimed", res.effectSummary, "moss");
       await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Use Item", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -466,6 +484,9 @@ export function SilkboundApp() {
     description: string;
     cost_rosaries: number;
     category: "irl" | "relic" | "consumable";
+    icon?: string;
+    effect_type?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost";
+    effect_value?: number;
   }) => {
     setGlobalBusy(true);
     try {
@@ -478,6 +499,59 @@ export function SilkboundApp() {
       );
       setPlayerState(res.playerState);
       pushToast("Reward Forged", input.title, "gold");
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Add Reward", err);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleUpdateReward = async (
+    rewardId: string,
+    patch: {
+      title?: string;
+      description?: string;
+      cost_rosaries?: number;
+      category?: "irl" | "relic" | "consumable";
+      icon?: string;
+      effect_type?: "irl_treat" | "heal_full" | "streak_shield" | "rosary_boost" | "xp_boost";
+      effect_value?: number;
+    }
+  ) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        reward: { title: string };
+      }>(`/api/ui/rewards/${rewardId}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      setPlayerState(res.playerState);
+      pushToast("Reward Updated", res.reward.title, "cyan");
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Update Reward", err);
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
+  const handleDeleteReward = async (rewardId: string) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        playerState: PlayerStateRecord;
+        removed: { title: string };
+      }>(`/api/ui/rewards/${rewardId}`, {
+        method: "DELETE",
+      });
+      setPlayerState(res.playerState);
+      pushToast("Reward Removed", res.removed.title, "crimson");
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Remove Reward", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -502,11 +576,7 @@ export function SilkboundApp() {
       );
       await loadBootstrap();
     } catch (err) {
-      pushToast(
-        "Notion Sync Error",
-        err instanceof Error ? err.message : "Error",
-        "crimson"
-      );
+      handleActionError("Notion Sync Error", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -527,6 +597,8 @@ export function SilkboundApp() {
         "gold"
       );
       await loadBootstrap();
+    } catch (err) {
+      handleActionError("Tick Failed", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -557,6 +629,8 @@ export function SilkboundApp() {
       });
       pushToast("Notion DB Registered", payload.label, "cyan");
       await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Save Source", err);
     } finally {
       setGlobalBusy(false);
     }
@@ -788,6 +862,8 @@ export function SilkboundApp() {
               onRedeem={handleRedeemReward}
               onUseItem={handleUseInventory}
               onAddCustomReward={handleAddCustomReward}
+              onUpdateReward={handleUpdateReward}
+              onDeleteReward={handleDeleteReward}
             />
           )}
 
