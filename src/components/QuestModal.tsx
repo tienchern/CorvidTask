@@ -9,6 +9,7 @@ import {
   formatRecurrenceSummary,
   normalizeRecurrence,
 } from "@/lib/game/recurrence";
+import { formatQuestOptionLabel } from "@/lib/quest-labels";
 import type {
   NotionSourceRecord,
   QuestRecurrence,
@@ -561,7 +562,7 @@ export function QuestModal({
                     .filter((b) => b.id !== quest?.id)
                     .map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.title}
+                        {formatQuestOptionLabel(b, { includeType: false })}
                       </option>
                     ))}
                 </select>

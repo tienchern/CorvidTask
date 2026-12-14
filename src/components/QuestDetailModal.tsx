@@ -27,6 +27,10 @@ import {
 } from "@/components/SilksongOrnaments";
 import { computeQuestRewards } from "@/lib/game/mechanics";
 import { formatRecurrenceSummary } from "@/lib/game/recurrence";
+import {
+  formatQuestOptionLabel,
+  getQuestAffiliation,
+} from "@/lib/quest-labels";
 import type { QuestChecklistItem, QuestRecord } from "@/lib/types";
 
 interface QuestDetailModalProps {
@@ -212,7 +216,7 @@ export function QuestDetailModal({
               className="mt-2.5 inline-flex items-center gap-1.5 rounded border border-[#d9a648]/35 bg-[#d9a648]/10 px-2.5 py-1 text-xs text-[#f2cb79] transition hover:bg-[#d9a648]/20"
             >
               <Link2 className="h-3.5 w-3.5" />
-              Subtask of: {parentBoss.title}
+              Subtask of: {formatQuestOptionLabel(parentBoss, { includeType: false })}
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           )}
@@ -434,7 +438,9 @@ export function QuestDetailModal({
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {subtasks.map((sub) => (
+                    {subtasks.map((sub) => {
+                      const subAffiliation = getQuestAffiliation(sub);
+                      return (
                       <div
                         key={sub.id}
                         className="flex items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2.5 py-1.5 text-xs"
@@ -462,6 +468,11 @@ export function QuestDetailModal({
                           >
                             {sub.title}
                           </span>
+                          {subAffiliation && (
+                            <span className="shrink-0 rounded border border-[#dcd0b8]/15 bg-[#0b0d13]/80 px-1.5 py-0.2 font-mono text-[10px] text-[#9e9687]">
+                              {subAffiliation}
+                            </span>
+                          )}
                           <ArrowUpRight className="h-3 w-3 shrink-0 text-[#9e9687]" />
                         </button>
 
@@ -488,7 +499,8 @@ export function QuestDetailModal({
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -505,7 +517,7 @@ export function QuestDetailModal({
                     <option value="">+ Link a Main or Side Wish...</option>
                     {linkableTasks.map((t) => (
                       <option key={t.id} value={t.id}>
-                        [{t.quest_type.toUpperCase()}] {t.title}
+                        {formatQuestOptionLabel(t)}
                       </option>
                     ))}
                   </select>

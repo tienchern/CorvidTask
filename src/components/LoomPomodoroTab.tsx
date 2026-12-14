@@ -23,6 +23,10 @@ import {
 } from "@/components/SilksongOrnaments";
 import { SILK_ABILITIES } from "@/lib/game/defaults";
 import { previewPomodoroYield } from "@/lib/game/mechanics";
+import {
+  formatQuestOptionLabel,
+  getQuestAffiliation,
+} from "@/lib/quest-labels";
 import type {
   ActivePomodoroState,
   PlayerStateRecord,
@@ -421,7 +425,7 @@ export function LoomPomodoroTab({
               <option value="">Free Focus (No Bound Wish)</option>
               {activeQuests.map((q) => (
                 <option key={q.id} value={q.id}>
-                  [{q.quest_type.toUpperCase()}] {q.title}
+                  {formatQuestOptionLabel(q)}
                 </option>
               ))}
             </select>
@@ -429,9 +433,14 @@ export function LoomPomodoroTab({
             {boundQuest && boundQuest.quest_type === "boss" && (
               <div className="mt-3 rounded border border-[#d9a648]/30 bg-[#0b0d13]/85 p-3">
                 <div className="mb-1 flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 font-medium text-[#f2cb79]">
-                    <Swords className="h-3.5 w-3.5" />
-                    {boundQuest.title}
+                  <span className="flex min-w-0 items-center gap-1.5 font-medium text-[#f2cb79]">
+                    <Swords className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{boundQuest.title}</span>
+                    {getQuestAffiliation(boundQuest) && (
+                      <span className="shrink-0 rounded border border-[#d9a648]/30 bg-[#d9a648]/10 px-1.5 py-0.2 font-mono text-[10px] text-[#f2cb79]/90">
+                        {getQuestAffiliation(boundQuest)}
+                      </span>
+                    )}
                   </span>
                   <span className="font-mono text-[#ece6d8]">
                     {boundQuest.game_data?.boss_hp ?? 0} /{" "}
@@ -616,7 +625,8 @@ export function LoomPomodoroTab({
                       >
                         {activeBosses.map((b) => (
                           <option key={b.id} value={b.id}>
-                            Target: {b.title} ({b.game_data?.boss_hp ?? 0}/
+                            Target: {formatQuestOptionLabel(b, { includeType: false })} (
+                            {b.game_data?.boss_hp ?? 0}/
                             {b.game_data?.boss_max_hp ?? 100} HP)
                           </option>
                         ))}
