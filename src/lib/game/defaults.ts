@@ -102,7 +102,7 @@ export const DEFAULT_REWARDS_CATALOG: RewardCatalogItem[] = [
 export const DEFAULT_PLAYER_STATS: PlayerStats = {
   level: 1,
   xp: 0,
-  xp_to_next: 100,
+  xp_to_next: 160,
   hp: 5,
   max_hp: 5,
   rosaries: 50,

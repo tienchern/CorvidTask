@@ -25,7 +25,12 @@ import type {
 
 export function xpRequiredForLevel(level: number): number {
   const safeLevel = Math.max(1, Math.floor(level));
-  return Math.round(100 * Math.pow(1.22, safeLevel - 1));
+  return Math.round(160 * Math.pow(1.22, safeLevel - 1));
+}
+
+export function maxHpForLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return Math.min(10, 5 + Math.floor((safeLevel - 1) / 3));
 }
 
 export function getRankTitle(level: number): string {
@@ -382,7 +387,7 @@ function applyXpAndLevelUps(stats: PlayerStats, gainedXp: number): {
     next.level += 1;
     levelsGained += 1;
     next.xp_to_next = xpRequiredForLevel(next.level);
-    next.max_hp = Math.min(12, next.max_hp + 1);
+    next.max_hp = Math.max(next.max_hp, maxHpForLevel(next.level));
     next.hp = next.max_hp;
     next.silk = next.max_silk;
     next.rank_title = getRankTitle(next.level);
@@ -1238,7 +1243,7 @@ export function buildResetStats(): PlayerStats {
   return {
     level: 1,
     xp: 0,
-    xp_to_next: 100,
+    xp_to_next: xpRequiredForLevel(1),
     hp: 5,
     max_hp: 5,
     rosaries: 0,

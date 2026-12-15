@@ -55,7 +55,7 @@ describe("Game Mechanics Engine", () => {
     expect(boss5).toEqual({ xp: 1120, rosaries: 630, silk: 175 });
   });
 
-  it("levels up player, increases max HP, and upgrades rank title", () => {
+  it("levels up player, increases max HP at milestones, and upgrades rank title", () => {
     const base = hydratePlayerState(null);
     base.stats.xp = 80;
     base.stats.hp = 2;
@@ -68,12 +68,26 @@ describe("Game Mechanics Engine", () => {
     );
 
     expect(res.leveledUp).toBe(true);
-    expect(res.nextStats.level).toBe(3);
-    expect(res.nextStats.rank_title).toBe("Wayfarer");
-    expect(res.nextStats.max_hp).toBe(7);
-    expect(res.nextStats.hp).toBe(7); // Full restore on level up
+    expect(res.nextStats.level).toBe(2);
+    expect(res.nextStats.max_hp).toBe(5);
+    expect(res.nextStats.hp).toBe(5); // Full restore on level up
     expect(res.nextStats.quests_completed).toBe(1);
     expect(res.nextStats.streak_days).toBe(1);
+
+    // Reaching Lv. 4 grants +1 max_hp milestone and Wayfarer rank
+    const lv3 = hydratePlayerState(null);
+    lv3.stats.level = 3;
+    lv3.stats.xp = 230;
+    lv3.stats.xp_to_next = 238;
+    const res4 = applyQuestCompletion(
+      { stats: lv3.stats, inventory: lv3.inventory },
+      mainQuest,
+      "2026-12-13T13:00:00.000Z"
+    );
+    expect(res4.nextStats.level).toBe(4);
+    expect(res4.nextStats.rank_title).toBe("Wayfarer");
+    expect(res4.nextStats.max_hp).toBe(6);
+    expect(res4.nextStats.hp).toBe(6);
   });
 
   it("cycles boss HP with bonus loot at 0 HP and logs focus work_log on the bound quest", () => {
@@ -269,7 +283,7 @@ describe("Game Mechanics Engine", () => {
     expect(resetStats).toEqual({
       level: 1,
       xp: 0,
-      xp_to_next: 100,
+      xp_to_next: 160,
       hp: 5,
       max_hp: 5,
       rosaries: 0,
