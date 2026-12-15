@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Repeat, X } from "lucide-react";
+import { ChecklistEditor } from "@/components/ChecklistEditor";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
 import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
 import { getDifficultyMultiplier } from "@/lib/game/mechanics";
@@ -13,6 +14,7 @@ import {
 import { formatQuestOptionLabel } from "@/lib/quest-labels";
 import type {
   NotionSourceRecord,
+  QuestChecklistItem,
   QuestRecurrence,
   QuestRecord,
   QuestType,
@@ -40,6 +42,7 @@ interface QuestModalProps {
     lead_days?: number | null;
     start_at?: string | null;
     pinned?: boolean;
+    checklist?: QuestChecklistItem[];
     push_to_notion_source_id?: string | null;
   }) => Promise<void>;
 }
@@ -87,6 +90,7 @@ export function QuestModal({
   const [leadDays, setLeadDays] = useState<number | null>(null);
   const [startAt, setStartAt] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
+  const [checklist, setChecklist] = useState<QuestChecklistItem[]>([]);
   const [tagsText, setTagsText] = useState("");
   const [pushSourceId, setPushSourceId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
@@ -137,6 +141,9 @@ export function QuestModal({
           : null
       );
       setPinned(Boolean(quest.game_data?.pinned));
+      setChecklist(
+        Array.isArray(quest.game_data?.checklist) ? quest.game_data.checklist : []
+      );
       setTagsText((quest.tags ?? []).join(", "));
       setPushSourceId("");
     } else {
@@ -153,6 +160,7 @@ export function QuestModal({
       setLeadDays(null);
       setStartAt(null);
       setPinned(false);
+      setChecklist([]);
       setTagsText("");
       setPushSourceId("");
     }
@@ -198,6 +206,10 @@ export function QuestModal({
         ? Math.max(0, Math.min(safeMaxHp, Math.round(Number(bossHp) || 0)))
         : safeMaxHp;
 
+      const hadChecklist =
+        Array.isArray(quest?.game_data?.checklist) &&
+        quest.game_data.checklist.length > 0;
+
       await onSave({
         ...(quest ? { id: quest.id } : {}),
         title: title.trim(),
@@ -209,6 +221,7 @@ export function QuestModal({
         lead_days: leadDays,
         start_at: startAt,
         pinned,
+        ...(checklist.length > 0 || hadChecklist ? { checklist } : {}),
         ...(questType === "boss"
           ? { boss_max_hp: safeMaxHp, boss_hp: safeCurHp, parent_boss_id: null, recurrence: null }
           : questType === "daily"
@@ -646,6 +659,12 @@ export function QuestModal({
               setStartAt(next.start_at);
               if (next.pinned !== undefined) setPinned(next.pinned);
             }}
+          />
+
+          <ChecklistEditor
+            items={checklist}
+            onChange={setChecklist}
+            resetKey={`${open}-${quest?.id ?? "new"}`}
           />
 
           {!quest && sources.length > 0 && (

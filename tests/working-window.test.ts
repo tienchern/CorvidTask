@@ -103,7 +103,7 @@ describe("Dynamic Working Period", () => {
       )
     ).toBe(true);
 
-    // Daily quests and undated quests are always in Working window
+    // Daily quests and undated quests (without custom start_at) are always in Working window
     expect(
       isQuestInWorkingWindow(
         makeQuest({ quest_type: "daily", due_at: "2026-12-30T12:00:00.000Z" }),
@@ -111,6 +111,32 @@ describe("Dynamic Working Period", () => {
       )
     ).toBe(true);
     expect(isQuestInWorkingWindow(makeQuest({ due_at: null }), nowMs)).toBe(true);
+
+    // Undated quest WITH future custom start_at stays hidden from Working until start_at (unless pinned)
+    const undatedFutureStart = makeQuest({
+      due_at: null,
+      game_data: { start_at: "2026-12-20T00:00:00.000Z" },
+    });
+    expect(isQuestInWorkingWindow(undatedFutureStart, nowMs)).toBe(false);
+    expect(formatStartsInBadge(undatedFutureStart, nowMs)).toBe("Starts in 5d");
+    expect(
+      isQuestInWorkingWindow(
+        {
+          ...undatedFutureStart,
+          game_data: { ...undatedFutureStart.game_data, pinned: true },
+        },
+        nowMs
+      )
+    ).toBe(true);
+    expect(
+      isQuestInWorkingWindow(
+        makeQuest({
+          due_at: null,
+          game_data: { start_at: "2026-12-15T08:00:00.000Z" },
+        }),
+        nowMs
+      )
+    ).toBe(true);
 
     // Overdue quests are always in Working window
     expect(

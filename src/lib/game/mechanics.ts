@@ -156,6 +156,16 @@ export function collectDueRecurringQuests(
       const nextMs = Date.parse(nextAt);
       if (Number.isNaN(nextMs) || nextMs > nowMs) continue;
 
+      const resetChecklist =
+        Array.isArray(q.game_data?.checklist) && q.game_data.checklist.length > 0
+          ? {
+              checklist: q.game_data.checklist.map((item) => ({
+                ...item,
+                done: false,
+              })),
+            }
+          : {};
+
       const nextDueAt = q.due_at
         ? advanceRecurringDueAt(q.due_at, nextAt, rec)
         : undefined;
@@ -164,6 +174,7 @@ export function collectDueRecurringQuests(
         ...(nextDueAt !== undefined ? { due_at: nextDueAt } : {}),
         game_data: {
           ...q.game_data,
+          ...resetChecklist,
           next_recurrence_at: null,
           overdue_penalized_at: null,
           last_recurred_at: nowIso,
@@ -173,10 +184,21 @@ export function collectDueRecurringQuests(
       options?.includeLegacyOnNewDay &&
       (!q.completed_at || toUtcDateKey(q.completed_at) < today)
     ) {
+      const resetChecklist =
+        Array.isArray(q.game_data?.checklist) && q.game_data.checklist.length > 0
+          ? {
+              checklist: q.game_data.checklist.map((item) => ({
+                ...item,
+                done: false,
+              })),
+            }
+          : {};
+
       updates.push({
         id: q.id,
         game_data: {
           ...q.game_data,
+          ...resetChecklist,
           overdue_penalized_at: null,
           last_recurred_at: nowIso,
         },

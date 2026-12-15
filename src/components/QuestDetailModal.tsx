@@ -19,6 +19,7 @@ import {
   Unlink,
   X,
 } from "lucide-react";
+import { ChecklistEditor } from "@/components/ChecklistEditor";
 import {
   CardCornerFlourishes,
   FiligreeDivider,
@@ -69,11 +70,9 @@ export function QuestDetailModal({
   onUpdateWorkingWindow,
 }: QuestDetailModalProps) {
   const [confirmForfeit, setConfirmForfeit] = useState(false);
-  const [newStepText, setNewStepText] = useState("");
 
   useEffect(() => {
     setConfirmForfeit(false);
-    setNewStepText("");
   }, [quest?.id]);
 
   if (!quest) return null;
@@ -315,110 +314,18 @@ export function QuestDetailModal({
             />
           )}
 
-          {/* Inline Checklist (lightweight steps inside one quest) */}
-          {(() => {
-            const checklist = Array.isArray(quest.game_data?.checklist)
-              ? quest.game_data.checklist
-              : [];
-            const doneCount = checklist.filter((c) => c.done).length;
-            const handleAddStep = (e: React.FormEvent) => {
-              e.preventDefault();
-              const text = newStepText.trim();
-              if (!text) return;
-              const next: QuestChecklistItem[] = [
-                ...checklist,
-                {
-                  id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  text,
-                  done: false,
-                },
-              ];
-              setNewStepText("");
+          {/* Optional Inline Checklist */}
+          <ChecklistEditor
+            items={
+              Array.isArray(quest.game_data?.checklist)
+                ? quest.game_data.checklist
+                : []
+            }
+            onChange={(next) => {
               void onUpdateChecklist(quest.id, next);
-            };
-            return (
-              <div className="rounded border border-[#dcd0b8]/15 bg-[#0b0d13]/80 p-3">
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 font-medium text-[#ece6d8]">
-                    <ListChecks className="h-3.5 w-3.5 text-[#7ecad6]" />
-                    Checklist
-                  </span>
-                  {checklist.length > 0 && (
-                    <span className="font-mono text-[#7ecad6]">
-                      {doneCount}/{checklist.length}
-                    </span>
-                  )}
-                </div>
-
-                {checklist.length > 0 && (
-                  <div className="mb-2.5 space-y-1.5">
-                    {checklist.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 rounded border border-[#dcd0b8]/10 bg-[#11131a] px-2.5 py-1.5 text-xs"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = checklist.map((c) =>
-                              c.id === item.id ? { ...c, done: !c.done } : c
-                            );
-                            void onUpdateChecklist(quest.id, next);
-                          }}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                        >
-                          <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
-                              item.done
-                                ? "border-[#4da87b]/70 bg-[#4da87b]/25 text-[#82d9ad]"
-                                : "border-[#dcd0b8]/25 bg-black/30"
-                            }`}
-                          >
-                            {item.done && <Check className="h-3 w-3" />}
-                          </span>
-                          <span
-                            className={`truncate ${
-                              item.done ? "text-[#9e9687] line-through" : "text-[#ece6d8]"
-                            }`}
-                          >
-                            {item.text}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = checklist.filter((c) => c.id !== item.id);
-                            void onUpdateChecklist(quest.id, next);
-                          }}
-                          className="rounded p-0.5 text-[#656058] hover:text-[#e45063]"
-                          title="Remove item"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <form onSubmit={handleAddStep} className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newStepText}
-                    onChange={(e) => setNewStepText(e.target.value)}
-                    placeholder="Add quick step (e.g. Drop off package)..."
-                    className="min-w-0 flex-1 rounded border border-[#dcd0b8]/15 bg-[#11131a] px-2.5 py-1.5 text-xs text-[#ece6d8] placeholder-[#656058] focus:border-[#7ecad6] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newStepText.trim()}
-                    className="rounded border border-[#7ecad6]/40 bg-[#7ecad6]/15 px-2.5 py-1 text-xs font-medium text-[#a6dee7] transition hover:bg-[#7ecad6]/25 disabled:opacity-40"
-                  >
-                    Add
-                  </button>
-                </form>
-              </div>
-            );
-          })()}
+            }}
+            resetKey={quest.id}
+          />
 
           {/* Boss HP & Subtasks */}
           {isBoss && (

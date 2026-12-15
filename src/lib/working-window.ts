@@ -58,10 +58,6 @@ export function isQuestInWorkingWindow(
   quest: Pick<QuestRecord, "quest_type" | "due_at" | "game_data">,
   nowMs: number = Date.now()
 ): boolean {
-  if (quest.quest_type === "daily" || quest.due_at == null) {
-    return true;
-  }
-
   if (quest.game_data?.pinned === true) {
     return true;
   }
@@ -70,20 +66,26 @@ export function isQuestInWorkingWindow(
     return true;
   }
 
-  const dueMs = Date.parse(quest.due_at);
-  if (!Number.isNaN(dueMs) && dueMs < nowMs) {
+  if (quest.quest_type === "daily") {
     return true;
+  }
+
+  if (quest.due_at) {
+    const dueMs = Date.parse(quest.due_at);
+    if (!Number.isNaN(dueMs) && dueMs < nowMs) {
+      return true;
+    }
   }
 
   const effectiveStart = getEffectiveStartAt(quest);
   if (effectiveStart) {
     const startMs = Date.parse(effectiveStart);
-    if (!Number.isNaN(startMs) && nowMs >= startMs) {
-      return true;
+    if (!Number.isNaN(startMs)) {
+      return nowMs >= startMs;
     }
   }
 
-  return false;
+  return quest.due_at == null;
 }
 
 export function formatStartsInBadge(

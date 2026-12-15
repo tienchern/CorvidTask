@@ -498,6 +498,7 @@ export function SilkboundApp() {
     lead_days?: number | null;
     start_at?: string | null;
     pinned?: boolean;
+    checklist?: QuestChecklistItem[];
     push_to_notion_source_id?: string | null;
   }) => {
     const gameDataPatch: Record<string, unknown> = {
@@ -519,6 +520,9 @@ export function SilkboundApp() {
     }
     if (payload.pinned !== undefined) {
       gameDataPatch.pinned = payload.pinned;
+    }
+    if (payload.checklist !== undefined) {
+      gameDataPatch.checklist = payload.checklist;
     }
 
     if (payload.id) {

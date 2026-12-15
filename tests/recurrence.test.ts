@@ -140,4 +140,35 @@ describe("recurring daily quests", () => {
       })
     ).toBe("Mon, Wed, Fri at 04:00");
   });
+
+  it("resets checklist item done flags when a recurring daily quest reactivates", () => {
+    const dailyWithChecklist = makeDailyQuest({
+      completed_at: "2026-12-13T01:00:00.000Z",
+      game_data: {
+        difficulty: 1,
+        checklist: [
+          { id: "c1", text: "Warmup", done: true },
+          { id: "c2", text: "Main set", done: true },
+        ],
+        recurrence: {
+          enabled: true,
+          frequency: "daily",
+          interval: 1,
+          reset_time: "08:00",
+          timezone: "UTC",
+        },
+        next_recurrence_at: "2026-12-13T08:00:00.000Z",
+      },
+    });
+
+    const resets = collectDueRecurringQuests(
+      [dailyWithChecklist],
+      "2026-12-13T09:00:00.000Z"
+    );
+    expect(resets).toHaveLength(1);
+    expect(resets[0].game_data.checklist).toEqual([
+      { id: "c1", text: "Warmup", done: false },
+      { id: "c2", text: "Main set", done: false },
+    ]);
+  });
 });
