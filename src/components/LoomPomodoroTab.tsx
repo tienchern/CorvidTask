@@ -487,7 +487,9 @@ export function LoomPomodoroTab({
               </h2>
               {previewYield.willBreakBossCycle && (
                 <span className="rounded border border-[#d9a648]/50 bg-[#d9a648]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#f2cb79]">
-                  +Cycle Break Bonus
+                  {previewYield.bossCyclesBroken > 1
+                    ? `+${previewYield.bossCyclesBroken}× Cycle Break`
+                    : "+Cycle Break Bonus"}
                 </span>
               )}
             </div>

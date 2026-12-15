@@ -754,6 +754,7 @@ export async function completePomodoroSession(
   rewards: { xp: number; rosaries: number; silk: number; hpHealed: number; appliedBuffs: string[] };
   bossDamage: number;
   bossCycleBroken: boolean;
+  bossCyclesBroken: number;
   bossCyclesCompleted: number;
   leveledUp: boolean;
 }> {
@@ -838,6 +839,7 @@ export async function completePomodoroSession(
     rewards: outcome.rewards,
     bossDamage: outcome.bossDamage,
     bossCycleBroken: outcome.bossCycleBroken,
+    bossCyclesBroken: outcome.bossCyclesBroken,
     bossCyclesCompleted: outcome.nextQuestGameData?.boss_cycles_completed ?? 0,
     leveledUp: outcome.leveledUp,
   };

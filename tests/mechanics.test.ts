@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyBossDamage,
   applyEngineTick,
   applyPomodoroCompletion,
   applyQuestCompletion,
@@ -134,7 +135,7 @@ describe("Game Mechanics Engine", () => {
     expect(res.bossDamage).toBe(40);
     expect(res.bossCycleBroken).toBe(true);
     expect(res.nextQuestGameData?.boss_cycles_completed).toBe(1);
-    expect(res.nextQuestGameData?.boss_hp).toBe(25); // Cycled back to boss_max_hp
+    expect(res.nextQuestGameData?.boss_hp).toBe(10); // 25 - 40 => cycle 1 broken + 15 overflow carried over
     expect(res.nextQuestGameData?.work_log).toHaveLength(1);
     expect(res.nextQuestGameData?.work_log?.[0]).toMatchObject({
       duration_minutes: 25,
@@ -373,7 +374,7 @@ describe("Game Mechanics Engine", () => {
     expect(rend.nextStats.silk).toBe(55);
     expect(rend.bossDamage).toBe(35);
     expect(rend.bossCycleBroken).toBe(true);
-    expect(rend.nextQuestGameData?.boss_hp).toBe(100);
+    expect(rend.nextQuestGameData?.boss_hp).toBe(95); // 30 - 35 => 5 overflow carried into next cycle
     expect(rend.nextQuestGameData?.boss_cycles_completed).toBe(1);
   });
 
@@ -453,5 +454,52 @@ describe("Game Mechanics Engine", () => {
     expect(zeroClaim.nextStats.pomodoros_completed).toBe(0);
     expect(zeroClaim.nextInventory.buffs[0].remaining_uses).toBe(2);
     expect(zeroClaim.nextQuestGameData).toBeNull();
+  });
+
+  it("carries boss overkill damage across multiple cycles and awards per-cycle bonuses", () => {
+    // Exact 0 landing resets cleanly to max_hp without dipping
+    expect(applyBossDamage(40, 100, 40)).toEqual({
+      nextHp: 100,
+      cyclesBroken: 1,
+      cycleBonusXp: 40,
+      cycleBonusRosaries: 30,
+      cycleBonusSilk: 15,
+    });
+
+    // 60m focus = 96 Boss damage against 25/25 HP => breaks 3 cycles (75 HP) + 21 overflow -> 4 HP remaining
+    const base = hydratePlayerState(null);
+    base.stats.silk = 0;
+    const smallBoss = makeQuest({
+      quest_type: "boss",
+      game_data: normalizeQuestGameData("boss", { boss_hp: 25, boss_max_hp: 25 }),
+    });
+
+    const preview = previewPomodoroYield(
+      { inventory: base.inventory },
+      { mode: "focus", durationMinutes: 60, boundQuest: smallBoss }
+    );
+    // 60m base: 72 XP, 48 Rosaries, 48 Silk + 3x (40 XP, 30 Rosaries, 15 Silk)
+    expect(preview.bossDamage).toBe(96);
+    expect(preview.willBreakBossCycle).toBe(true);
+    expect(preview.bossCyclesBroken).toBe(3);
+    expect(preview.xp).toBe(192);
+    expect(preview.rosaries).toBe(138);
+    expect(preview.silk).toBe(93);
+
+    const res = applyPomodoroCompletion(
+      { stats: base.stats, inventory: base.inventory },
+      {
+        mode: "focus",
+        durationMinutes: 60,
+        boundQuest: smallBoss,
+        nowIso: "2026-12-15T12:00:00.000Z",
+      }
+    );
+    expect(res.bossCyclesBroken).toBe(3);
+    expect(res.nextQuestGameData?.boss_cycles_completed).toBe(3);
+    expect(res.nextQuestGameData?.boss_hp).toBe(4);
+    expect(res.rewards.xp).toBe(192);
+    expect(res.rewards.rosaries).toBe(138);
+    expect(res.rewards.silk).toBe(93);
   });
 });

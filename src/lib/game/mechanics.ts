@@ -326,6 +326,47 @@ export function computeBasePomodoroRewards(durationMinutes: number): {
   };
 }
 
+export function applyBossDamage(
+  currentHp: number,
+  maxHp: number,
+  damage: number
+): {
+  nextHp: number;
+  cyclesBroken: number;
+  cycleBonusXp: number;
+  cycleBonusRosaries: number;
+  cycleBonusSilk: number;
+} {
+  const safeMaxHp = Math.max(10, Math.round(maxHp || 100));
+  const safeCurrentHp = Math.max(0, Math.min(safeMaxHp, Math.round(currentHp)));
+  const safeDamage = Math.max(0, Math.round(damage));
+
+  if (safeDamage <= 0) {
+    return {
+      nextHp: safeCurrentHp,
+      cyclesBroken: 0,
+      cycleBonusXp: 0,
+      cycleBonusRosaries: 0,
+      cycleBonusSilk: 0,
+    };
+  }
+
+  let rem = safeCurrentHp - safeDamage;
+  let cyclesBroken = 0;
+  while (rem <= 0) {
+    cyclesBroken += 1;
+    rem += safeMaxHp;
+  }
+
+  return {
+    nextHp: rem,
+    cyclesBroken,
+    cycleBonusXp: cyclesBroken * 40,
+    cycleBonusRosaries: cyclesBroken * 30,
+    cycleBonusSilk: cyclesBroken * 15,
+  };
+}
+
 export function previewPomodoroYield(
   state: { inventory: PlayerInventory },
   params: {
@@ -339,6 +380,7 @@ export function previewPomodoroYield(
   silk: number;
   bossDamage: number;
   willBreakBossCycle: boolean;
+  bossCyclesBroken: number;
   appliedBuffs: string[];
 } {
   if (params.mode !== "focus") {
@@ -348,6 +390,7 @@ export function previewPomodoroYield(
       silk: 5,
       bossDamage: 0,
       willBreakBossCycle: false,
+      bossCyclesBroken: 0,
       appliedBuffs: [],
     };
   }
@@ -359,6 +402,7 @@ export function previewPomodoroYield(
   let silk = base.silk;
   let bossDamage = 0;
   let willBreakBossCycle = false;
+  let bossCyclesBroken = 0;
 
   if (
     params.boundQuest &&
@@ -368,11 +412,17 @@ export function previewPomodoroYield(
     const qData = normalizeQuestGameData("boss", params.boundQuest.game_data);
     if (typeof qData.boss_hp === "number") {
       bossDamage = base.bossDamage;
-      if (qData.boss_hp - bossDamage <= 0) {
+      const dmgResult = applyBossDamage(
+        qData.boss_hp,
+        qData.boss_max_hp ?? 100,
+        bossDamage
+      );
+      if (dmgResult.cyclesBroken > 0) {
         willBreakBossCycle = true;
-        xp += 40;
-        rosaries += 30;
-        silk += 15;
+        bossCyclesBroken = dmgResult.cyclesBroken;
+        xp += dmgResult.cycleBonusXp;
+        rosaries += dmgResult.cycleBonusRosaries;
+        silk += dmgResult.cycleBonusSilk;
       }
     }
   }
@@ -383,6 +433,7 @@ export function previewPomodoroYield(
     silk,
     bossDamage,
     willBreakBossCycle,
+    bossCyclesBroken,
     appliedBuffs: boosted.appliedBuffs,
   };
 }
@@ -619,6 +670,7 @@ export function applyPomodoroCompletion(
   bossDamage: number;
   nextQuestGameData: QuestGameData | null;
   bossCycleBroken: boolean;
+  bossCyclesBroken: number;
 } {
   const elapsedMinutes = Math.max(0, Math.floor(params.durationMinutes));
 
@@ -631,6 +683,7 @@ export function applyPomodoroCompletion(
       bossDamage: 0,
       nextQuestGameData: null,
       bossCycleBroken: false,
+      bossCyclesBroken: 0,
     };
   }
 
@@ -650,6 +703,7 @@ export function applyPomodoroCompletion(
       bossDamage: 0,
       nextQuestGameData: null,
       bossCycleBroken: false,
+      bossCyclesBroken: 0,
     };
   }
 
@@ -671,6 +725,7 @@ export function applyPomodoroCompletion(
   let bossDamage = 0;
   let nextQuestGameData: QuestGameData | null = null;
   let bossCycleBroken = false;
+  let bossCyclesBroken = 0;
 
   if (params.boundQuest && params.boundQuest.status === "active") {
     const qData = normalizeQuestGameData(
@@ -683,23 +738,26 @@ export function applyPomodoroCompletion(
 
     if (params.boundQuest.quest_type === "boss" && typeof qData.boss_hp === "number") {
       bossDamage = base.bossDamage;
-      const remainingHp = qData.boss_hp - bossDamage;
-      if (remainingHp <= 0) {
+      const dmgResult = applyBossDamage(
+        qData.boss_hp,
+        qData.boss_max_hp ?? 100,
+        bossDamage
+      );
+      qData.boss_hp = dmgResult.nextHp;
+      if (dmgResult.cyclesBroken > 0) {
         bossCycleBroken = true;
-        qData.boss_cycles_completed = (qData.boss_cycles_completed ?? 0) + 1;
-        // Cycle Boss HP back to max without auto-completing the underlying task
-        qData.boss_hp = qData.boss_max_hp ?? 100;
+        bossCyclesBroken = dmgResult.cyclesBroken;
+        qData.boss_cycles_completed =
+          (qData.boss_cycles_completed ?? 0) + dmgResult.cyclesBroken;
 
-        const cycleBonusXp = 40;
-        const cycleBonusRosaries = 30;
-        const cycleBonusSilk = 15;
-        totalXpEarned += cycleBonusXp;
-        totalRosariesEarned += cycleBonusRosaries;
-        totalSilkEarned += cycleBonusSilk;
-        nextStats.rosaries += cycleBonusRosaries;
-        nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + cycleBonusSilk);
-      } else {
-        qData.boss_hp = remainingHp;
+        totalXpEarned += dmgResult.cycleBonusXp;
+        totalRosariesEarned += dmgResult.cycleBonusRosaries;
+        totalSilkEarned += dmgResult.cycleBonusSilk;
+        nextStats.rosaries += dmgResult.cycleBonusRosaries;
+        nextStats.silk = Math.min(
+          nextStats.max_silk,
+          nextStats.silk + dmgResult.cycleBonusSilk
+        );
       }
     }
 
@@ -739,6 +797,7 @@ export function applyPomodoroCompletion(
     bossDamage,
     nextQuestGameData,
     bossCycleBroken,
+    bossCyclesBroken,
   };
 }
 
@@ -832,22 +891,28 @@ export function applySilkAbility(
 
   const qData = normalizeQuestGameData("boss", params.targetQuest.game_data);
   const bossDamage = 35;
-  const remainingHp = (qData.boss_hp ?? 100) - bossDamage;
+  const dmgResult = applyBossDamage(
+    qData.boss_hp ?? qData.boss_max_hp ?? 100,
+    qData.boss_max_hp ?? 100,
+    bossDamage
+  );
   let nextStats: PlayerStats = {
     ...state.stats,
     silk: state.stats.silk - def.cost_silk,
   };
   let bossCycleBroken = false;
 
-  if (remainingHp <= 0) {
+  qData.boss_hp = dmgResult.nextHp;
+  if (dmgResult.cyclesBroken > 0) {
     bossCycleBroken = true;
-    qData.boss_cycles_completed = (qData.boss_cycles_completed ?? 0) + 1;
-    qData.boss_hp = qData.boss_max_hp ?? 100;
-    nextStats.rosaries += 30;
-    nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + 15);
-    nextStats = applyXpAndLevelUps(nextStats, 40).nextStats;
-  } else {
-    qData.boss_hp = remainingHp;
+    qData.boss_cycles_completed =
+      (qData.boss_cycles_completed ?? 0) + dmgResult.cyclesBroken;
+    nextStats.rosaries += dmgResult.cycleBonusRosaries;
+    nextStats.silk = Math.min(
+      nextStats.max_silk,
+      nextStats.silk + dmgResult.cycleBonusSilk
+    );
+    nextStats = applyXpAndLevelUps(nextStats, dmgResult.cycleBonusXp).nextStats;
   }
 
   return {
@@ -856,7 +921,9 @@ export function applySilkAbility(
     nextInventory: state.inventory,
     silkSpent: def.cost_silk,
     summary: bossCycleBroken
-      ? `Boss Rend dealt -${bossDamage} HP and broke Boss Cycle #${qData.boss_cycles_completed}! (+40 XP, +30 Rosaries)`
+      ? dmgResult.cyclesBroken > 1
+        ? `Boss Rend dealt -${bossDamage} HP and broke ${dmgResult.cyclesBroken} Boss Cycles! (+${dmgResult.cycleBonusXp} XP, +${dmgResult.cycleBonusRosaries} Rosaries)`
+        : `Boss Rend dealt -${bossDamage} HP and broke Boss Cycle #${qData.boss_cycles_completed}! (+${dmgResult.cycleBonusXp} XP, +${dmgResult.cycleBonusRosaries} Rosaries)`
       : `Boss Rend dealt -${bossDamage} HP to ${params.targetQuest.title}.`,
     nextQuestGameData: qData,
     bossDamage,

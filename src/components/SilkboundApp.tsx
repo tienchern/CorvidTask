@@ -309,6 +309,7 @@ export function SilkboundApp() {
         };
         bossDamage: number;
         bossCycleBroken: boolean;
+        bossCyclesBroken?: number;
         bossCyclesCompleted: number;
         leveledUp: boolean;
       }>("/api/ui/pomodoro/complete", {
@@ -332,17 +333,25 @@ export function SilkboundApp() {
       if (res.rewards.silk > 0) parts.push(`+${res.rewards.silk} Silk`);
       if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} HP`);
       if (res.bossDamage > 0) parts.push(`-${res.bossDamage} Boss HP`);
-      if (res.bossCycleBroken) parts.push(`Cycle #${res.bossCyclesCompleted} Reset`);
+      const cyclesBrokenCount = res.bossCyclesBroken ?? (res.bossCycleBroken ? 1 : 0);
+      if (cyclesBrokenCount > 1) {
+        parts.push(`${cyclesBrokenCount}× Cycles Broken`);
+      } else if (res.bossCycleBroken) {
+        parts.push(`Cycle #${res.bossCyclesCompleted} Reset`);
+      }
 
-      const noteTitle = res.bossCycleBroken
-        ? `Boss Cycle #${res.bossCyclesCompleted} Broken!`
-        : res.leveledUp
-          ? `Reached Level ${res.playerState.stats.level}!`
-          : activePomodoro?.mode === "short_break"
-            ? "Short Break Complete"
-            : activePomodoro?.mode === "long_break"
-              ? "Long Break Complete"
-              : "Focus Session Complete";
+      const noteTitle =
+        cyclesBrokenCount > 1
+          ? `${cyclesBrokenCount}× Boss Cycles Broken!`
+          : res.bossCycleBroken
+            ? `Boss Cycle #${res.bossCyclesCompleted} Broken!`
+            : res.leveledUp
+              ? `Reached Level ${res.playerState.stats.level}!`
+              : activePomodoro?.mode === "short_break"
+                ? "Short Break Complete"
+                : activePomodoro?.mode === "long_break"
+                  ? "Long Break Complete"
+                  : "Focus Session Complete";
 
       const detailLine = res.boundQuest
         ? `${res.boundQuest.title} — ${parts.join(" • ")}`
