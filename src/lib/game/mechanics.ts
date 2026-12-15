@@ -34,6 +34,11 @@ export function maxHpForLevel(level: number): number {
   return Math.min(10, 5 + Math.floor((safeLevel - 1) / 3));
 }
 
+export function maxSilkForLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return Math.min(150, 100 + Math.floor((safeLevel - 1) / 3) * 10);
+}
+
 export function getRankTitle(level: number): string {
   if (level >= 15) return "Sovereign";
   if (level >= 10) return "Ascendant";
@@ -433,6 +438,7 @@ function applyXpAndLevelUps(stats: PlayerStats, gainedXp: number): {
     next.xp_to_next = xpRequiredForLevel(next.level);
     next.max_hp = Math.max(next.max_hp, maxHpForLevel(next.level));
     next.hp = next.max_hp;
+    next.max_silk = Math.max(next.max_silk, maxSilkForLevel(next.level));
     next.silk = next.max_silk;
     next.rank_title = getRankTitle(next.level);
   }

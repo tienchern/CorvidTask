@@ -13,6 +13,7 @@ import {
   deepMergeRecord,
   deleteRewardFromCatalogList,
   hydratePlayerState,
+  maxSilkForLevel,
   normalizeQuestGameData,
   previewPomodoroYield,
   redeemRewardFromCatalog,
@@ -89,6 +90,12 @@ describe("Game Mechanics Engine", () => {
     expect(res4.nextStats.rank_title).toBe("Wayfarer");
     expect(res4.nextStats.max_hp).toBe(6);
     expect(res4.nextStats.hp).toBe(6);
+    expect(res4.nextStats.max_silk).toBe(110);
+    expect(res4.nextStats.silk).toBe(110);
+    expect(maxSilkForLevel(1)).toBe(100);
+    expect(maxSilkForLevel(15)).toBe(140);
+    expect(maxSilkForLevel(16)).toBe(150);
+    expect(maxSilkForLevel(30)).toBe(150);
   });
 
   it("cycles boss HP with bonus loot at 0 HP and logs focus work_log on the bound quest", () => {
