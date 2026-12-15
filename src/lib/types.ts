@@ -157,7 +157,7 @@ export interface InventoryEntry {
   effect?: RewardEffect;
 }
 
-export type SilkAbilityId = "bind_heal" | "rosary_surge" | "xp_surge" | "boss_rend";
+export type SilkAbilityId = "bind_heal" | "boss_rend";
 
 export interface SilkAbilityDef {
   id: SilkAbilityId;

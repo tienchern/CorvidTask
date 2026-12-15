@@ -14,18 +14,6 @@ export const SILK_ABILITIES: SilkAbilityDef[] = [
     cost_silk: 50,
   },
   {
-    id: "rosary_surge",
-    title: "Rosary Surge",
-    description: "+35% Rosaries on your next 2 quest or Focus completions.",
-    cost_silk: 40,
-  },
-  {
-    id: "xp_surge",
-    title: "Insight Surge",
-    description: "+40% XP on your next 2 quest or Focus completions.",
-    cost_silk: 40,
-  },
-  {
     id: "boss_rend",
     title: "Boss Rend",
     description: "Deal 35 HP damage directly to an active Boss Trial.",

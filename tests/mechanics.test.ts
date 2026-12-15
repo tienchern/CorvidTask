@@ -326,31 +326,26 @@ describe("Game Mechanics Engine", () => {
     expect(rejectedFull.ok).toBe(false);
   });
 
-  it("casts Silk surges/boss_rend and accurately previews Loom yield with buffs and cycle breaks", () => {
+  it("casts boss_rend and accurately previews Loom yield with buffs and cycle breaks", () => {
     const base = hydratePlayerState(null);
     base.stats.silk = 100;
+    base.inventory.buffs = [
+      {
+        id: "buff-rosary-1",
+        type: "rosary_boost",
+        label: "Gilded Brooch",
+        remaining_uses: 2,
+        multiplier: 1.35,
+      },
+    ];
 
-    // 1. Cast Rosary Surge (40 Silk -> +35% Rosaries for 2 completions)
-    const surge = applySilkAbility(
-      { stats: base.stats, inventory: base.inventory },
-      { abilityId: "rosary_surge", nowIso: "2026-12-13T12:00:00.000Z" }
-    );
-    expect(surge.ok).toBe(true);
-    if (!surge.ok) return;
-    expect(surge.nextStats.silk).toBe(60);
-    expect(surge.nextInventory.buffs).toHaveLength(1);
-    expect(surge.nextInventory.buffs[0]).toMatchObject({
-      type: "rosary_boost",
-      remaining_uses: 2,
-    });
-
-    // 2. Preview Loom yield on a Boss near 0 HP with Rosary Surge active
+    // 1. Preview Loom yield on a Boss near 0 HP with Rosary buff active
     const bossQuest = makeQuest({
       quest_type: "boss",
       game_data: normalizeQuestGameData("boss", { boss_hp: 30, boss_max_hp: 100 }),
     });
     const preview = previewPomodoroYield(
-      { inventory: surge.nextInventory },
+      { inventory: base.inventory },
       { mode: "focus", durationMinutes: 25, boundQuest: bossQuest }
     );
     expect(preview.willBreakBossCycle).toBe(true);
@@ -359,15 +354,16 @@ describe("Game Mechanics Engine", () => {
     expect(preview.rosaries).toBe(57);
     expect(preview.silk).toBe(35);
     expect(preview.bossDamage).toBe(40);
-    expect(preview.appliedBuffs).toContain("Rosary Surge");
+    expect(preview.appliedBuffs).toContain("Gilded Brooch");
 
-    // 3. Cast Boss Rend (60 Silk -> -35 Boss HP, breaks cycle on 30 HP boss)
+    // 2. Cast Boss Rend (60 Silk -> -35 Boss HP, breaks cycle on 30 HP boss)
     const rend = applySilkAbility(
-      { stats: surge.nextStats, inventory: surge.nextInventory },
+      { stats: base.stats, inventory: base.inventory },
       { abilityId: "boss_rend", targetQuest: bossQuest, nowIso: "2026-12-13T12:01:00.000Z" }
     );
     expect(rend.ok).toBe(true);
     if (!rend.ok) return;
+    expect(rend.nextStats.silk).toBe(55);
     expect(rend.bossDamage).toBe(35);
     expect(rend.bossCycleBroken).toBe(true);
     expect(rend.nextQuestGameData?.boss_hp).toBe(100);
@@ -421,16 +417,18 @@ describe("Game Mechanics Engine", () => {
     expect(computeElapsedPomodoroMinutes(active, "2026-12-14T14:00:00.000Z")).toBe(25);
 
     const base = hydratePlayerState(null);
-    base.stats.silk = 50;
-    const surged = applySilkAbility(
-      { stats: base.stats, inventory: base.inventory },
-      { abilityId: "rosary_surge", nowIso: "2026-12-14T10:00:00.000Z" }
-    );
-    expect(surged.ok).toBe(true);
-    if (!surged.ok) return;
+    base.inventory.buffs = [
+      {
+        id: "buff-rosary-zero",
+        type: "rosary_boost",
+        label: "Gilded Brooch",
+        remaining_uses: 2,
+        multiplier: 1.35,
+      },
+    ];
 
     const zeroClaim = applyPomodoroCompletion(
-      { stats: surged.nextStats, inventory: surged.nextInventory },
+      { stats: base.stats, inventory: base.inventory },
       {
         mode: "focus",
         durationMinutes: 0,

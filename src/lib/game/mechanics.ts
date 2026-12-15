@@ -812,52 +812,6 @@ export function applySilkAbility(
     };
   }
 
-  if (params.abilityId === "rosary_surge") {
-    const nextStats: PlayerStats = {
-      ...state.stats,
-      silk: state.stats.silk - def.cost_silk,
-    };
-    const nextBuffs = addOrExtendBuff(state.inventory.buffs, {
-      type: "rosary_boost",
-      label: def.title,
-      remaining_uses: 2,
-      multiplier: 1.35,
-    });
-    return {
-      ok: true,
-      nextStats,
-      nextInventory: { ...state.inventory, buffs: nextBuffs },
-      silkSpent: def.cost_silk,
-      summary: `${def.title} active: +35% Rosaries on your next 2 completions.`,
-      nextQuestGameData: null,
-      bossDamage: 0,
-      bossCycleBroken: false,
-    };
-  }
-
-  if (params.abilityId === "xp_surge") {
-    const nextStats: PlayerStats = {
-      ...state.stats,
-      silk: state.stats.silk - def.cost_silk,
-    };
-    const nextBuffs = addOrExtendBuff(state.inventory.buffs, {
-      type: "xp_boost",
-      label: def.title,
-      remaining_uses: 2,
-      multiplier: 1.4,
-    });
-    return {
-      ok: true,
-      nextStats,
-      nextInventory: { ...state.inventory, buffs: nextBuffs },
-      silkSpent: def.cost_silk,
-      summary: `${def.title} active: +40% XP on your next 2 completions.`,
-      nextQuestGameData: null,
-      bossDamage: 0,
-      bossCycleBroken: false,
-    };
-  }
-
   // boss_rend
   if (
     !params.targetQuest ||

@@ -133,7 +133,7 @@ export const patchPlayerStateSchema = z.object({
 });
 
 export const silkAbilitySchema = z.object({
-  ability_id: z.enum(["bind_heal", "rosary_surge", "xp_surge", "boss_rend"]),
+  ability_id: z.enum(["bind_heal", "boss_rend"]),
   quest_id: z.string().uuid().nullable().optional(),
 });
 

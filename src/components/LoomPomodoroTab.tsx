@@ -591,11 +591,9 @@ export function LoomPomodoroTab({
 
                 const Icon = isBind
                   ? Heart
-                  : ability.id === "rosary_surge"
-                    ? RosaryIcon
-                    : isRend
-                      ? Swords
-                      : Zap;
+                  : isRend
+                    ? Swords
+                    : Zap;
 
                 return (
                   <div
