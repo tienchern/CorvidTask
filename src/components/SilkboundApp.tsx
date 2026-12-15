@@ -840,6 +840,32 @@ export function SilkboundApp() {
     }
   };
 
+  const handleReorderRewards = async (orderedIds: string[]) => {
+    if (!playerState) return;
+    const current = playerState.config.rewards_catalog;
+    const byId = new Map(current.map((item) => [item.id, item]));
+    const nextCatalog = orderedIds
+      .map((id) => byId.get(id))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    setPlayerState({
+      ...playerState,
+      config: { ...playerState.config, rewards_catalog: nextCatalog },
+    });
+    try {
+      const res = await apiFetch<{ playerState: PlayerStateRecord }>(
+        "/api/ui/rewards/reorder",
+        {
+          method: "POST",
+          body: JSON.stringify({ ordered_ids: orderedIds }),
+        }
+      );
+      setPlayerState(res.playerState);
+    } catch (err) {
+      handleActionError("Could Not Reorder Rewards", err);
+      await loadBootstrap();
+    }
+  };
+
   const handleSyncNotion = async (sourceId?: string) => {
     setGlobalBusy(true);
     try {
@@ -1355,6 +1381,7 @@ export function SilkboundApp() {
               onAddCustomReward={handleAddCustomReward}
               onUpdateReward={handleUpdateReward}
               onDeleteReward={handleDeleteReward}
+              onReorderRewards={handleReorderRewards}
             />
           )}
 

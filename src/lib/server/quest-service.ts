@@ -1058,6 +1058,47 @@ export async function deleteRewardFromCatalog(
   return { playerState: saved, removed: res.removed };
 }
 
+export async function reorderRewardsCatalog(
+  orderedIds: string[],
+  actor: EventActor
+): Promise<{ playerState: PlayerStateRecord }> {
+  const playerState = await ensurePlayerState();
+  const current = playerState.config.rewards_catalog;
+  const byId = new Map(current.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  const nextCatalog: RewardCatalogItem[] = [];
+
+  for (const id of orderedIds) {
+    const item = byId.get(id);
+    if (item && !seen.has(id)) {
+      nextCatalog.push(item);
+      seen.add(id);
+    }
+  }
+  for (const item of current) {
+    if (!seen.has(item.id)) {
+      nextCatalog.push(item);
+    }
+  }
+
+  const saved = await savePlayerState(playerState.id, {
+    config: {
+      ...playerState.config,
+      rewards_catalog: nextCatalog,
+    },
+  });
+
+  await appendEvent({
+    eventType: "rewards_reordered",
+    actor,
+    payload: {
+      ordered_ids: nextCatalog.map((i) => i.id),
+    },
+  });
+
+  return { playerState: saved };
+}
+
 export async function runEngineTick(actor: EventActor) {
   const supabase = getSupabaseAdmin();
   const playerState = await ensurePlayerState();

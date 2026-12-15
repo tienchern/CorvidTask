@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Backpack,
   Check,
   Coffee,
@@ -51,6 +53,7 @@ interface ShrineRewardsTabProps {
   onAddCustomReward: (input: RewardInput) => Promise<void>;
   onUpdateReward: (rewardId: string, patch: Partial<RewardInput>) => Promise<void>;
   onDeleteReward: (rewardId: string) => Promise<void>;
+  onReorderRewards: (orderedIds: string[]) => Promise<void>;
 }
 
 function RewardIcon({ icon }: { icon?: string }) {
@@ -80,6 +83,7 @@ export function ShrineRewardsTab({
   onAddCustomReward,
   onUpdateReward,
   onDeleteReward,
+  onReorderRewards,
 }: ShrineRewardsTabProps) {
   const { stats, inventory, config } = playerState;
 
@@ -382,10 +386,18 @@ export function ShrineRewardsTab({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {config.rewards_catalog.map((item: RewardCatalogItem) => {
+              {config.rewards_catalog.map((item: RewardCatalogItem, index: number) => {
                 const canAfford = stats.rosaries >= item.cost_rosaries;
                 const isEditing = manageMode && editingId === item.id;
                 const isConfirmingDelete = manageMode && confirmDeleteId === item.id;
+                const moveItem = (delta: -1 | 1) => {
+                  const targetIdx = index + delta;
+                  if (targetIdx < 0 || targetIdx >= config.rewards_catalog.length) return;
+                  const ids = config.rewards_catalog.map((r) => r.id);
+                  const [moved] = ids.splice(index, 1);
+                  ids.splice(targetIdx, 0, moved);
+                  void onReorderRewards(ids);
+                };
 
                 if (isEditing) {
                   return (
@@ -521,6 +533,24 @@ export function ShrineRewardsTab({
                     <div className="flex shrink-0 items-center gap-1.5">
                       {manageMode && (
                         <>
+                          <button
+                            type="button"
+                            disabled={busy || index === 0}
+                            onClick={() => moveItem(-1)}
+                            className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8] disabled:opacity-30"
+                            title="Move up"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || index === config.rewards_catalog.length - 1}
+                            onClick={() => moveItem(1)}
+                            className="rounded border border-[#dcd0b8]/15 p-1.5 text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8] disabled:opacity-30"
+                            title="Move down"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
                           <button
                             type="button"
                             disabled={busy}

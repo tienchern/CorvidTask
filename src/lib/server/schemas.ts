@@ -136,3 +136,7 @@ export const silkAbilitySchema = z.object({
   ability_id: z.enum(["bind_heal", "rosary_surge", "xp_surge", "boss_rend"]),
   quest_id: z.string().uuid().nullable().optional(),
 });
+
+export const reorderRewardsSchema = z.object({
+  ordered_ids: z.array(z.string().min(1)).min(1),
+});
