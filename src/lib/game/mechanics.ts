@@ -11,6 +11,7 @@ import {
 } from "@/lib/game/recurrence";
 import type {
   ActiveBuff,
+  ActivePomodoroState,
   InventoryEntry,
   PlayerConfig,
   PlayerInventory,
@@ -283,13 +284,34 @@ function addOrExtendBuff(
   ];
 }
 
+export function computeElapsedPomodoroMinutes(
+  active: Pick<ActivePomodoroState, "duration_minutes" | "started_at" | "ends_at">,
+  nowIso: string
+): number {
+  const startedMs = Date.parse(active.started_at);
+  const endsMs = Date.parse(active.ends_at);
+  const nowMs = Date.parse(nowIso);
+  if (Number.isNaN(startedMs) || Number.isNaN(nowMs)) {
+    return active.duration_minutes;
+  }
+  // Allow up to 2s clock skew when an un-cancelled timer finishes naturally
+  if (!Number.isNaN(endsMs) && nowMs >= endsMs - 2000) {
+    return active.duration_minutes;
+  }
+  const elapsedMins = Math.floor(Math.max(0, nowMs - startedMs) / 60_000);
+  return Math.min(active.duration_minutes, elapsedMins);
+}
+
 export function computeBasePomodoroRewards(durationMinutes: number): {
   xp: number;
   rosaries: number;
   silk: number;
   bossDamage: number;
 } {
-  const safeMinutes = Math.max(1, Math.round(durationMinutes));
+  const safeMinutes = Math.max(0, Math.floor(durationMinutes));
+  if (safeMinutes <= 0) {
+    return { xp: 0, rosaries: 0, silk: 0, bossDamage: 0 };
+  }
   const ratio = safeMinutes / 25;
   return {
     xp: Math.max(1, Math.round(30 * ratio)),
@@ -579,6 +601,7 @@ export function applyPomodoroCompletion(
   params: {
     mode: "focus" | "short_break" | "long_break";
     durationMinutes: number;
+    scheduledDurationMinutes?: number;
     boundQuest?: QuestRecord | null;
     nowIso: string;
   }
@@ -591,9 +614,27 @@ export function applyPomodoroCompletion(
   nextQuestGameData: QuestGameData | null;
   bossCycleBroken: boolean;
 } {
+  const elapsedMinutes = Math.max(0, Math.floor(params.durationMinutes));
+
+  if (elapsedMinutes <= 0) {
+    return {
+      nextStats: { ...state.stats },
+      nextInventory: state.inventory,
+      rewards: { xp: 0, rosaries: 0, silk: 0, hpHealed: 0, appliedBuffs: [] },
+      leveledUp: false,
+      bossDamage: 0,
+      nextQuestGameData: null,
+      bossCycleBroken: false,
+    };
+  }
+
   if (params.mode !== "focus") {
     const nextStats = { ...state.stats };
-    const silkGain = 5;
+    const scheduled = Math.max(1, params.scheduledDurationMinutes ?? elapsedMinutes);
+    const silkGain =
+      elapsedMinutes >= scheduled
+        ? 5
+        : Math.max(1, Math.floor(5 * (elapsedMinutes / scheduled)));
     nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + silkGain);
     return {
       nextStats,
@@ -606,14 +647,14 @@ export function applyPomodoroCompletion(
     };
   }
 
-  const base = computeBasePomodoroRewards(params.durationMinutes);
+  const base = computeBasePomodoroRewards(elapsedMinutes);
   const boosted = consumeBoostBuffs(state.inventory.buffs, base.xp, base.rosaries);
 
   let nextStats = updateStreakForActivity(state.stats, params.nowIso);
   nextStats.rosaries += boosted.rosaries;
   nextStats.silk = Math.min(nextStats.max_silk, nextStats.silk + base.silk);
   nextStats.pomodoros_completed += 1;
-  nextStats.focus_minutes_total += params.durationMinutes;
+  nextStats.focus_minutes_total += elapsedMinutes;
 
   const hpHealed = 0;
 
@@ -632,7 +673,7 @@ export function applyPomodoroCompletion(
     );
     qData.pomodoro_sessions_completed = (qData.pomodoro_sessions_completed ?? 0) + 1;
     qData.pomodoro_minutes_logged =
-      (qData.pomodoro_minutes_logged ?? 0) + params.durationMinutes;
+      (qData.pomodoro_minutes_logged ?? 0) + elapsedMinutes;
 
     if (params.boundQuest.quest_type === "boss" && typeof qData.boss_hp === "number") {
       bossDamage = base.bossDamage;
@@ -660,7 +701,7 @@ export function applyPomodoroCompletion(
     const newEntry = {
       id: `wl-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       completed_at: params.nowIso,
-      duration_minutes: params.durationMinutes,
+      duration_minutes: elapsedMinutes,
       mode: params.mode,
       ...(bossDamage > 0 ? { boss_damage: bossDamage } : {}),
       ...(bossCycleBroken ? { boss_cycle_broken: true } : {}),

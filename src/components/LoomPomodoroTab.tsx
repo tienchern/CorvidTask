@@ -94,6 +94,12 @@ export function LoomPomodoroTab({
     activePomodoro?.duration_minutes ?? customMinutes;
   const totalSeconds = effectiveDuration * 60;
   const displaySeconds = activePomodoro ? remainingSeconds : totalSeconds;
+  const elapsedMinutes = activePomodoro
+    ? Math.max(
+        0,
+        Math.min(effectiveDuration, Math.floor((totalSeconds - displaySeconds) / 60))
+      )
+    : 0;
 
   const progress =
     totalSeconds > 0
@@ -389,7 +395,9 @@ export function LoomPomodoroTab({
                   className="inline-flex items-center gap-2 rounded border border-[#4da87b]/65 bg-[#4da87b]/25 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#82d9ad] transition hover:bg-[#4da87b]/35 disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  {remainingSeconds === 0 ? "Claim Focus Yield" : "Finish & Claim"}
+                  {remainingSeconds === 0
+                    ? "Claim Yield"
+                    : `Finish & Claim (${elapsedMinutes}m)`}
                 </button>
                 <button
                   type="button"
@@ -403,6 +411,13 @@ export function LoomPomodoroTab({
               </>
             )}
           </div>
+          {activePomodoro && remainingSeconds > 0 && (
+            <p className="mt-2.5 text-center font-mono text-[11px] text-[#9e9687]">
+              {elapsedMinutes === 0
+                ? "< 1m elapsed — Finish & Claim yields 0 rewards until 1m passes."
+                : `Pro-rated to ${elapsedMinutes}m / ${effectiveDuration}m if claimed early.`}
+            </p>
+          )}
         </div>
 
         {/* Right Side: Quest Binding, Projected Yield, & Silk Arts */}

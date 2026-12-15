@@ -300,6 +300,7 @@ export function SilkboundApp() {
       const res = await apiFetch<{
         playerState: PlayerStateRecord;
         boundQuest: QuestRecord | null;
+        elapsedMinutes: number;
         rewards: {
           xp: number;
           rosaries: number;
@@ -315,8 +316,18 @@ export function SilkboundApp() {
         body: JSON.stringify({}),
       });
 
-      if (soundEnabled) playBellChime();
       setPlayerState(res.playerState);
+      if (res.elapsedMinutes <= 0) {
+        pushToast(
+          "Session Ended (< 1m)",
+          "0 full minutes elapsed — no rewards granted.",
+          "crimson"
+        );
+        await loadBootstrap();
+        return;
+      }
+
+      if (soundEnabled) playBellChime();
       const parts = [`+${res.rewards.xp} XP`, `+${res.rewards.rosaries} Rosaries`];
       if (res.rewards.silk > 0) parts.push(`+${res.rewards.silk} Silk`);
       if (res.rewards.hpHealed > 0) parts.push(`+${res.rewards.hpHealed} HP`);

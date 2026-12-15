@@ -7,6 +7,7 @@ import {
   applySilkAbility,
   applySilkBind,
   buildResetStats,
+  computeElapsedPomodoroMinutes,
   computeQuestRewards,
   consumeInventoryEntry,
   deepMergeRecord,
@@ -401,5 +402,51 @@ describe("Game Mechanics Engine", () => {
     expect(p3).toMatchObject({ xp: 4, rosaries: 2, silk: 2, bossDamage: 5 });
     expect(p5).toMatchObject({ xp: 6, rosaries: 4, silk: 4, bossDamage: 8 });
     expect(p25).toMatchObject({ xp: 30, rosaries: 20, silk: 20, bossDamage: 40 });
+  });
+
+  it("pro-rates elapsed Loom minutes rounded down and grants zero rewards under 1 minute", () => {
+    const active = {
+      duration_minutes: 25,
+      started_at: "2026-12-14T10:00:00.000Z",
+      ends_at: "2026-12-14T10:25:00.000Z",
+    };
+
+    // 45 seconds -> 0 full minutes
+    expect(computeElapsedPomodoroMinutes(active, "2026-12-14T10:00:45.000Z")).toBe(0);
+    // 12m 59s -> 12 full minutes (rounded down)
+    expect(computeElapsedPomodoroMinutes(active, "2026-12-14T10:12:59.000Z")).toBe(12);
+    // 24m 59s (within 2s of natural end) -> full 25 minutes
+    expect(computeElapsedPomodoroMinutes(active, "2026-12-14T10:24:59.000Z")).toBe(25);
+    // Claimed hours later -> capped at scheduled 25 minutes
+    expect(computeElapsedPomodoroMinutes(active, "2026-12-14T14:00:00.000Z")).toBe(25);
+
+    const base = hydratePlayerState(null);
+    base.stats.silk = 50;
+    const surged = applySilkAbility(
+      { stats: base.stats, inventory: base.inventory },
+      { abilityId: "rosary_surge", nowIso: "2026-12-14T10:00:00.000Z" }
+    );
+    expect(surged.ok).toBe(true);
+    if (!surged.ok) return;
+
+    const zeroClaim = applyPomodoroCompletion(
+      { stats: surged.nextStats, inventory: surged.nextInventory },
+      {
+        mode: "focus",
+        durationMinutes: 0,
+        boundQuest: makeQuest({ status: "active" }),
+        nowIso: "2026-12-14T10:00:45.000Z",
+      }
+    );
+    expect(zeroClaim.rewards).toEqual({
+      xp: 0,
+      rosaries: 0,
+      silk: 0,
+      hpHealed: 0,
+      appliedBuffs: [],
+    });
+    expect(zeroClaim.nextStats.pomodoros_completed).toBe(0);
+    expect(zeroClaim.nextInventory.buffs[0].remaining_uses).toBe(2);
+    expect(zeroClaim.nextQuestGameData).toBeNull();
   });
 });

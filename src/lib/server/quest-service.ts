@@ -8,6 +8,7 @@ import {
   buildResetStats,
   buildRewardEffect,
   collectDueRecurringQuests,
+  computeElapsedPomodoroMinutes,
   consumeInventoryEntry,
   deepMergeRecord,
   deleteRewardFromCatalogList,
@@ -749,6 +750,7 @@ export async function completePomodoroSession(
 ): Promise<{
   playerState: PlayerStateRecord;
   boundQuest: QuestRecord | null;
+  elapsedMinutes: number;
   rewards: { xp: number; rosaries: number; silk: number; hpHealed: number; appliedBuffs: string[] };
   bossDamage: number;
   bossCycleBroken: boolean;
@@ -757,29 +759,35 @@ export async function completePomodoroSession(
 }> {
   const playerState = await ensurePlayerState();
   const active = playerState.config.active_pomodoro;
+  const nowIso = new Date().toISOString();
 
   const mode = input.mode ?? active?.mode ?? "focus";
-  const durationMinutes = Math.min(
+  const scheduledDuration = active?.duration_minutes ?? Math.min(
     180,
     Math.max(
       1,
-      Math.round(
-        input.duration_minutes ??
-          active?.duration_minutes ??
-          playerState.config.pomodoro_focus_minutes
-      )
+      Math.round(input.duration_minutes ?? playerState.config.pomodoro_focus_minutes)
     )
   );
+  const durationMinutes = active
+    ? computeElapsedPomodoroMinutes(active, nowIso)
+    : Math.min(
+        180,
+        Math.max(
+          1,
+          Math.round(input.duration_minutes ?? playerState.config.pomodoro_focus_minutes)
+        )
+      );
   const questId = input.quest_id !== undefined ? input.quest_id : (active?.quest_id ?? null);
 
   let boundQuest = questId ? await getQuestById(questId) : null;
-  const nowIso = new Date().toISOString();
 
   const outcome = applyPomodoroCompletion(
     { stats: playerState.stats, inventory: playerState.inventory },
     {
       mode,
       durationMinutes,
+      scheduledDurationMinutes: scheduledDuration,
       boundQuest,
       nowIso,
     }
@@ -808,12 +816,13 @@ export async function completePomodoroSession(
   }
 
   await appendEvent({
-    eventType: "pomodoro_completed",
+    eventType: durationMinutes > 0 ? "pomodoro_completed" : "pomodoro_cancelled",
     actor,
     questId: boundQuest?.id ?? null,
     payload: {
       mode,
       duration_minutes: durationMinutes,
+      scheduled_duration_minutes: scheduledDuration,
       rewards: outcome.rewards,
       boss_damage: outcome.bossDamage,
       boss_cycle_broken: outcome.bossCycleBroken,
@@ -825,6 +834,7 @@ export async function completePomodoroSession(
   return {
     playerState: savedPlayer,
     boundQuest,
+    elapsedMinutes: durationMinutes,
     rewards: outcome.rewards,
     bossDamage: outcome.bossDamage,
     bossCycleBroken: outcome.bossCycleBroken,
