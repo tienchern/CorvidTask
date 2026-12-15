@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Database,
   Flame,
+  Inbox,
   LogOut,
   ScrollText,
   Snowflake,
@@ -14,6 +15,10 @@ import {
 import { AuthGate } from "@/components/AuthGate";
 import { ChronicleSyncTab } from "@/components/ChronicleSyncTab";
 import { FreezeModal } from "@/components/FreezeModal";
+import {
+  IncomingQuestsTab,
+  type IncomingAcceptPayload,
+} from "@/components/IncomingQuestsTab";
 import { LoomPomodoroTab } from "@/components/LoomPomodoroTab";
 import { QuestModal } from "@/components/QuestModal";
 import { ShrineRewardsTab } from "@/components/ShrineRewardsTab";
@@ -38,7 +43,7 @@ import type {
   SilkAbilityId,
 } from "@/lib/types";
 
-type NavTab = "wishboard" | "loom" | "shrine" | "chronicle";
+type NavTab = "wishboard" | "incoming" | "loom" | "shrine" | "chronicle";
 
 interface ToastMessage {
   id: number;
@@ -447,6 +452,17 @@ export function SilkboundApp() {
     [quests]
   );
 
+  const incomingQuests = useMemo(
+    () =>
+      quests.filter(
+        (q) =>
+          q.source === "notion" &&
+          q.status === "active" &&
+          q.game_data?.triaged !== true
+      ),
+    [quests]
+  );
+
   const latestSyncedAt = useMemo(() => {
     let latestMs = 0;
     let latestIso: string | null = null;
@@ -479,6 +495,9 @@ export function SilkboundApp() {
     boss_hp?: number;
     parent_boss_id?: string | null;
     recurrence?: QuestRecurrence | null;
+    lead_days?: number | null;
+    start_at?: string | null;
+    pinned?: boolean;
     push_to_notion_source_id?: string | null;
   }) => {
     const gameDataPatch: Record<string, unknown> = {
@@ -491,6 +510,15 @@ export function SilkboundApp() {
     }
     if (payload.recurrence !== undefined) {
       gameDataPatch.recurrence = payload.recurrence;
+    }
+    if (payload.lead_days !== undefined) {
+      gameDataPatch.lead_days = payload.lead_days;
+    }
+    if (payload.start_at !== undefined) {
+      gameDataPatch.start_at = payload.start_at;
+    }
+    if (payload.pinned !== undefined) {
+      gameDataPatch.pinned = payload.pinned;
     }
 
     if (payload.id) {
@@ -567,6 +595,94 @@ export function SilkboundApp() {
     } catch (err) {
       handleActionError("Could Not Update Checklist", err);
       await loadBootstrap();
+    }
+  };
+
+  const handleUpdateWorkingWindow = async (
+    questId: string,
+    patch: { lead_days: number | null; start_at: string | null; pinned?: boolean }
+  ) => {
+    setQuests((prev) =>
+      prev.map((q) =>
+        q.id === questId
+          ? {
+              ...q,
+              game_data: {
+                ...q.game_data,
+                lead_days: patch.lead_days,
+                start_at: patch.start_at,
+                ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+              },
+            }
+          : q
+      )
+    );
+    try {
+      await apiFetch(`/api/ui/quests/${questId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          game_data: {
+            lead_days: patch.lead_days,
+            start_at: patch.start_at,
+            ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+          },
+        }),
+      });
+    } catch (err) {
+      handleActionError("Could Not Update Working Window", err);
+      await loadBootstrap();
+    }
+  };
+
+  const handleAcceptIncomingQuest = async (
+    payload: IncomingAcceptPayload,
+    title: string
+  ) => {
+    setBusyId(payload.id);
+    try {
+      await apiFetch(`/api/ui/quests/${payload.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          quest_type: payload.quest_type,
+          game_data: payload.game_data,
+        }),
+      });
+      pushToast("Wish Triaged", title, "moss");
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Could Not Accept Wish", err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAcceptAllIncomingQuests = async (
+    payloads: IncomingAcceptPayload[]
+  ) => {
+    if (payloads.length === 0) return;
+    setGlobalBusy(true);
+    try {
+      await Promise.all(
+        payloads.map((p) =>
+          apiFetch(`/api/ui/quests/${p.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              quest_type: p.quest_type,
+              game_data: p.game_data,
+            }),
+          })
+        )
+      );
+      pushToast(
+        "Incoming Cleared",
+        `Accepted ${payloads.length} Notion ${payloads.length === 1 ? "wish" : "wishes"}.`,
+        "moss"
+      );
+      await loadBootstrap();
+    } catch (err) {
+      handleActionError("Bulk Triage Failed", err);
+    } finally {
+      setGlobalBusy(false);
     }
   };
 
@@ -1083,6 +1199,7 @@ export function SilkboundApp() {
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: "wishboard", label: "Wishboard", icon: ScrollText },
+    { id: "incoming", label: "Incoming", icon: Inbox },
     { id: "loom", label: "Loom", icon: Timer },
     { id: "shrine", label: "Shrine", icon: Store },
     { id: "chronicle", label: "Sync & Log", icon: Database },
@@ -1129,6 +1246,11 @@ export function SilkboundApp() {
                 >
                   <Icon className="h-4 w-4" />
                   <span>{item.label}</span>
+                  {item.id === "incoming" && incomingQuests.length > 0 && (
+                    <span className="ml-auto rounded-full border border-[#d9a648]/45 bg-[#d9a648]/18 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#f2cb79]">
+                      {incomingQuests.length}
+                    </span>
+                  )}
                   {item.id === "loom" && activePomodoro && (
                     <span className="ml-auto h-2 w-2 animate-pulse rounded-full bg-[#e45063]" />
                   )}
@@ -1337,6 +1459,17 @@ export function SilkboundApp() {
               onBindPomodoro={handleBindPomodoro}
               onLinkSubtask={handleLinkSubtask}
               onUpdateChecklist={handleUpdateChecklist}
+              onUpdateWorkingWindow={handleUpdateWorkingWindow}
+            />
+          )}
+
+          {tab === "incoming" && (
+            <IncomingQuestsTab
+              incomingQuests={incomingQuests}
+              busyId={busyId}
+              bulkBusy={globalBusy}
+              onAcceptOne={handleAcceptIncomingQuest}
+              onAcceptAll={handleAcceptAllIncomingQuests}
             />
           )}
 
@@ -1401,7 +1534,7 @@ export function SilkboundApp() {
       </div>
 
       {/* Mobile Bottom Nav (PWA) */}
-      <nav className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-4 border-t border-[#dcd0b8]/15 bg-[#0b0c12]/95 backdrop-blur-md md:hidden">
+      <nav className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-[#dcd0b8]/15 bg-[#0b0c12]/95 backdrop-blur-md md:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -1417,7 +1550,14 @@ export function SilkboundApp() {
               {active && (
                 <span className="absolute top-0 h-0.5 w-8 bg-[#e45063]" />
               )}
-              <Icon className={`h-4 w-4 ${active ? "text-[#e45063]" : ""}`} />
+              <span className="relative">
+                <Icon className={`h-4 w-4 ${active ? "text-[#e45063]" : ""}`} />
+                {item.id === "incoming" && incomingQuests.length > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 rounded-full bg-[#d9a648] px-1 font-mono text-[9px] font-bold text-[#08090d]">
+                    {incomingQuests.length}
+                  </span>
+                )}
+              </span>
               <span>{item.label}</span>
             </button>
           );

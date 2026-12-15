@@ -81,6 +81,10 @@ export interface QuestGameData {
   recurrence?: QuestRecurrence | null;
   next_recurrence_at?: string | null;
   last_recurred_at?: string | null;
+  start_at?: string | null;
+  lead_days?: number | null;
+  triaged?: boolean;
+  pinned?: boolean;
   notion_url?: string | null;
   last_notion_push_error?: string | null;
   overdue_penalized_at?: string | null;

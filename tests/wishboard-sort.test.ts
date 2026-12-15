@@ -151,16 +151,39 @@ describe("filterAndSortQuests", () => {
     ).toBe(3);
   });
 
-  it("filters actionable horizon (overdue + within 7d + undated) while hiding >7d quests", () => {
+  it("filters Working window (and legacy actionable alias) using dynamic start dates", () => {
     const withFarFuture = [
       ...sampleQuests,
       makeQuest({
         id: "far-future",
         title: "January Project",
+        quest_type: "main",
         due_at: "2026-12-30T12:00:00Z",
+        game_data: { difficulty: 2 }, // starts Dec 26 (> Dec 13)
+      }),
+      makeQuest({
+        id: "far-future-started",
+        title: "Early Research",
+        quest_type: "main",
+        due_at: "2026-12-30T12:00:00Z",
+        game_data: { difficulty: 2, lead_days: 20 }, // starts Dec 10 (<= Dec 13)
       }),
     ];
-    const actionable = filterAndSortQuests(withFarFuture, {
+    const working = filterAndSortQuests(withFarFuture, {
+      statusFilter: "active",
+      typeFilter: "all",
+      sourceFilter: "all",
+      search: "",
+      sortConfig: { ...DEFAULT_WISHBOARD_SORT, dueWindow: "working" },
+      nowMs,
+    });
+    expect(working.map((q) => q.id)).not.toContain("far-future");
+    expect(working.map((q) => q.id)).toContain("far-future-started");
+    expect(working.map((q) => q.id)).toContain("overdue-side");
+    expect(working.map((q) => q.id)).toContain("boss-later");
+    expect(working.map((q) => q.id)).toContain("nodue-hard");
+
+    const aliased = filterAndSortQuests(withFarFuture, {
       statusFilter: "active",
       typeFilter: "all",
       sourceFilter: "all",
@@ -168,9 +191,6 @@ describe("filterAndSortQuests", () => {
       sortConfig: { ...DEFAULT_WISHBOARD_SORT, dueWindow: "actionable" },
       nowMs,
     });
-    expect(actionable.map((q) => q.id)).not.toContain("far-future");
-    expect(actionable.map((q) => q.id)).toContain("overdue-side");
-    expect(actionable.map((q) => q.id)).toContain("boss-later");
-    expect(actionable.map((q) => q.id)).toContain("nodue-hard");
+    expect(aliased.map((q) => q.id)).toEqual(working.map((q) => q.id));
   });
 });

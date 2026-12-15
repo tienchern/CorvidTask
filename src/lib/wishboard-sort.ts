@@ -1,4 +1,5 @@
 import { computeQuestRewards } from "@/lib/game/mechanics";
+import { isQuestInWorkingWindow } from "@/lib/working-window";
 import type { QuestRecord, QuestStatus } from "@/lib/types";
 
 export type WishboardSortField =
@@ -16,6 +17,7 @@ export type SortDirection = "asc" | "desc";
 
 export type DueWindowFilter =
   | "all"
+  | "working"
   | "actionable"
   | "overdue"
   | "today"
@@ -228,8 +230,9 @@ export function filterAndSortQuests(
     if (sortConfig.dueWindow !== "all") {
       const dueMs = parseTimestamp(q.due_at);
       switch (sortConfig.dueWindow) {
+        case "working":
         case "actionable":
-          if (dueMs !== null && dueMs > endOfWeekMs) return false;
+          if (!isQuestInWorkingWindow(q, nowMs)) return false;
           break;
         case "overdue":
           if (dueMs === null || dueMs >= nowMs || q.status !== "active") return false;

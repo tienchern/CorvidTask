@@ -1422,6 +1422,38 @@ function sameTimestamp(a: string | null | undefined, b: string | null | undefine
   return a === b;
 }
 
+export function buildNewNotionInsertGameData(
+  questType: QuestType,
+  defaultDifficulty: number | undefined,
+  incomingGameData?: QuestGameData | null
+): QuestGameData {
+  return normalizeQuestGameData(questType, {
+    ...(defaultDifficulty !== undefined ? { difficulty: defaultDifficulty } : {}),
+    ...(incomingGameData ?? {}),
+    triaged: false,
+  });
+}
+
+export function mergeNotionGameDataForExisting(
+  existing: Pick<QuestRecord, "quest_type" | "game_data">,
+  incomingGameData?: QuestGameData | null
+): QuestGameData {
+  const incomingClean: QuestGameData = { ...(incomingGameData ?? {}) };
+  delete incomingClean.difficulty;
+  delete incomingClean.lead_days;
+  delete incomingClean.start_at;
+  delete incomingClean.triaged;
+  delete incomingClean.pinned;
+
+  return normalizeQuestGameData(existing.quest_type, {
+    ...incomingClean,
+    ...existing.game_data,
+    ...(incomingGameData?.notion_url !== undefined
+      ? { notion_url: incomingGameData.notion_url }
+      : {}),
+  });
+}
+
 export async function upsertNotionQuests(
   items: UpsertNotionQuestInput[],
   actor: EventActor
@@ -1466,12 +1498,11 @@ export async function upsertNotionQuests(
     if (!existing) {
       const questType =
         item.quest_type ?? sourceDefaults?.default_game_config?.quest_type ?? "side";
-      const gameData = normalizeQuestGameData(questType, {
-        ...(sourceDefaults?.default_game_config?.difficulty !== undefined
-          ? { difficulty: sourceDefaults.default_game_config.difficulty }
-          : {}),
-        ...(item.game_data ?? {}),
-      });
+      const gameData = buildNewNotionInsertGameData(
+        questType,
+        sourceDefaults?.default_game_config?.difficulty,
+        item.game_data
+      );
 
       const { error: insertErr } = await supabase.from("quests").insert({
         source: "notion",
@@ -1504,7 +1535,7 @@ export async function upsertNotionQuests(
       item.description !== undefined ? item.description : existing.description;
     const nextDueAt = item.due_at !== undefined ? item.due_at : existing.due_at;
     const nextTags = item.tags !== undefined ? item.tags : existing.tags;
-    const nextQuestType = item.quest_type ?? existing.quest_type;
+    const nextQuestType = existing.quest_type;
     const nextSourceId =
       item.notion_source_id !== undefined
         ? item.notion_source_id
@@ -1514,11 +1545,8 @@ export async function upsertNotionQuests(
         ? item.notion_last_edited_at
         : existing.notion_last_edited_at;
     const nextGameData =
-      item.game_data !== undefined || item.quest_type !== undefined
-        ? normalizeQuestGameData(nextQuestType, {
-            ...existing.game_data,
-            ...(item.game_data ?? {}),
-          })
+      item.game_data !== undefined
+        ? mergeNotionGameDataForExisting(existing, item.game_data)
         : existing.game_data;
 
     const metadataChanged =
@@ -1526,7 +1554,6 @@ export async function upsertNotionQuests(
       (existing.description ?? null) !== (nextDescription ?? null) ||
       !sameTimestamp(existing.due_at, nextDueAt) ||
       JSON.stringify(existing.tags ?? []) !== JSON.stringify(nextTags ?? []) ||
-      existing.quest_type !== nextQuestType ||
       (existing.notion_source_id ?? null) !== (nextSourceId ?? null) ||
       !sameTimestamp(existing.notion_last_edited_at, nextEditedAt) ||
       (item.game_data !== undefined &&

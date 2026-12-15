@@ -25,6 +25,7 @@ import {
   QuestSealBadge,
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
+import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
 import { computeQuestRewards } from "@/lib/game/mechanics";
 import { formatRecurrenceSummary } from "@/lib/game/recurrence";
 import {
@@ -46,6 +47,10 @@ interface QuestDetailModalProps {
   onReopen: (questId: string) => Promise<void> | void;
   onLinkSubtask: (childId: string, bossId: string | null) => Promise<void>;
   onUpdateChecklist: (questId: string, checklist: QuestChecklistItem[]) => Promise<void> | void;
+  onUpdateWorkingWindow: (
+    questId: string,
+    patch: { lead_days: number | null; start_at: string | null; pinned?: boolean }
+  ) => Promise<void> | void;
 }
 
 export function QuestDetailModal({
@@ -61,6 +66,7 @@ export function QuestDetailModal({
   onReopen,
   onLinkSubtask,
   onUpdateChecklist,
+  onUpdateWorkingWindow,
 }: QuestDetailModalProps) {
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [newStepText, setNewStepText] = useState("");
@@ -283,6 +289,30 @@ export function QuestDetailModal({
                 </p>
               )}
             </div>
+          )}
+
+          {/* Working Window Controls */}
+          {quest.quest_type !== "daily" && (
+            <WorkingWindowEditor
+              questType={quest.quest_type}
+              difficulty={difficulty}
+              dueAt={quest.due_at}
+              leadDays={
+                typeof quest.game_data?.lead_days === "number"
+                  ? quest.game_data.lead_days
+                  : null
+              }
+              startAt={
+                typeof quest.game_data?.start_at === "string"
+                  ? quest.game_data.start_at
+                  : null
+              }
+              pinned={Boolean(quest.game_data?.pinned)}
+              compact
+              onChange={(next) => {
+                void onUpdateWorkingWindow(quest.id, next);
+              }}
+            />
           )}
 
           {/* Inline Checklist (lightweight steps inside one quest) */}

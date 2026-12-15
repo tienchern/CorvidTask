@@ -194,6 +194,7 @@ export async function syncNotionSources(params?: {
           const initialGameData = normalizeQuestGameData(extracted.questType, {
             difficulty: source.default_game_config?.difficulty,
             notion_url: extracted.notionUrl,
+            triaged: false,
           });
 
           const { data: inserted, error: insertErr } = await supabase
@@ -249,8 +250,7 @@ export async function syncNotionSources(params?: {
               description: extracted.description ?? existing.description,
               due_at: extracted.dueAt,
               tags: resolvedTags,
-              quest_type:
-                extracted.questType === "boss" ? "boss" : existing.quest_type,
+              quest_type: existing.quest_type,
               notion_last_edited_at: extracted.lastEditedAt,
               game_data: mergedGameData,
               ...(shouldReopen ? { status: "active", completed_at: null } : {}),

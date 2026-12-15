@@ -37,7 +37,7 @@ const PRIMARY_FIELDS = Object.keys(SORT_FIELD_LABELS) as WishboardSortField[];
 
 const DUE_WINDOW_OPTIONS: Array<{ value: DueWindowFilter; label: string }> = [
   { value: "all", label: "Any Deadline" },
-  { value: "actionable", label: "Now (7d + Undated)" },
+  { value: "working", label: "Working Window" },
   { value: "overdue", label: "Overdue Only" },
   { value: "today", label: "Due Today" },
   { value: "week", label: "Next 7 Days" },

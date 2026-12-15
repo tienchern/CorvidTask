@@ -35,6 +35,7 @@ import {
   SORT_FIELD_LABELS,
   type WishboardSortConfig,
 } from "@/lib/wishboard-sort";
+import { formatStartsInBadge } from "@/lib/working-window";
 import type { QuestChecklistItem, QuestRecord, QuestStatus } from "@/lib/types";
 
 interface WishboardTabProps {
@@ -58,6 +59,10 @@ interface WishboardTabProps {
   onBindPomodoro: (quest: QuestRecord) => void;
   onLinkSubtask: (childId: string, bossId: string | null) => Promise<void>;
   onUpdateChecklist: (questId: string, checklist: QuestChecklistItem[]) => Promise<void>;
+  onUpdateWorkingWindow: (
+    questId: string,
+    patch: { lead_days: number | null; start_at: string | null; pinned?: boolean }
+  ) => Promise<void>;
 }
 
 function formatDueRelative(dueAt: string | null): {
@@ -106,6 +111,7 @@ export function WishboardTab({
   onBindPomodoro,
   onLinkSubtask,
   onUpdateChecklist,
+  onUpdateWorkingWindow,
 }: WishboardTabProps) {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<QuestStatus | "all">("active");
@@ -116,7 +122,7 @@ export function WishboardTab({
   const [expandedBossIds, setExpandedBossIds] = useState<Record<string, boolean>>({});
   const [sortConfig, setSortConfig] = useState<WishboardSortConfig>({
     ...DEFAULT_WISHBOARD_SORT,
-    dueWindow: "actionable",
+    dueWindow: "working",
     subtaskScope: "hide_subtasks",
   });
 
@@ -125,6 +131,9 @@ export function WishboardTab({
       const raw = window.localStorage.getItem("wishboard_sort_config_v1");
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<WishboardSortConfig>;
+        if (parsed.dueWindow === "actionable") {
+          parsed.dueWindow = "working";
+        }
         setSortConfig((prev) => ({ ...prev, ...parsed }));
       }
     } catch {
@@ -186,7 +195,12 @@ export function WishboardTab({
   );
 
   const laterCount = useMemo(() => {
-    if (sortConfig.dueWindow !== "actionable") return 0;
+    if (
+      sortConfig.dueWindow !== "working" &&
+      sortConfig.dueWindow !== "actionable"
+    ) {
+      return 0;
+    }
     const allCount = filterAndSortQuests(quests, {
       statusFilter,
       typeFilter,
@@ -353,11 +367,13 @@ export function WishboardTab({
               Horizon:
             </span>
             {[
-              { id: "actionable" as const, label: "Now (7d)" },
+              { id: "working" as const, label: "Working" },
               { id: "today" as const, label: "Today" },
               { id: "all" as const, label: "All" },
             ].map((h) => {
-              const active = sortConfig.dueWindow === h.id;
+              const active =
+                sortConfig.dueWindow === h.id ||
+                (h.id === "working" && sortConfig.dueWindow === "actionable");
               return (
                 <button
                   key={h.id}
@@ -456,6 +472,10 @@ export function WishboardTab({
               : [];
             const checklistDone = checklist.filter((c) => c.done).length;
             const bossExpanded = Boolean(expandedBossIds[q.id]);
+            const startsInLabel =
+              sortConfig.dueWindow === "all" && q.status === "active"
+                ? formatStartsInBadge(q)
+                : null;
 
             return (
               <article
@@ -680,6 +700,11 @@ export function WishboardTab({
                         {due.label}
                       </span>
                     )}
+                    {startsInLabel && (
+                      <span className="rounded border border-[#7ecad6]/30 bg-[#7ecad6]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#a6dee7]">
+                        {startsInLabel}
+                      </span>
+                    )}
                     {sessionsCount > 0 && (
                       <span className="inline-flex items-center gap-1 font-mono text-[#7ecad6]">
                         <Flame className="h-3 w-3" />
@@ -753,7 +778,7 @@ export function WishboardTab({
             onClick={() => updateSortConfig({ ...sortConfig, dueWindow: "all" })}
             className="rounded border border-[#dcd0b8]/18 bg-[#11131a] px-3.5 py-1.5 font-mono text-[11px] text-[#9e9687] transition hover:border-[#7ecad6]/45 hover:text-[#a6dee7]"
           >
-            Show {laterCount} upcoming (&gt;7d)
+            Show {laterCount} upcoming (outside working window)
           </button>
         </div>
       )}
@@ -772,6 +797,7 @@ export function WishboardTab({
         onReopen={onReopenQuest}
         onLinkSubtask={onLinkSubtask}
         onUpdateChecklist={onUpdateChecklist}
+        onUpdateWorkingWindow={onUpdateWorkingWindow}
       />
 
       {/* Granular Sorting & Filters Popup Modal */}

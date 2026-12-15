@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Repeat, X } from "lucide-react";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
+import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
 import { getDifficultyMultiplier } from "@/lib/game/mechanics";
 import {
   createDefaultRecurrence,
@@ -36,6 +37,9 @@ interface QuestModalProps {
     boss_hp?: number;
     parent_boss_id?: string | null;
     recurrence?: QuestRecurrence | null;
+    lead_days?: number | null;
+    start_at?: string | null;
+    pinned?: boolean;
     push_to_notion_source_id?: string | null;
   }) => Promise<void>;
 }
@@ -80,6 +84,9 @@ export function QuestModal({
     createDefaultRecurrence()
   );
   const [dueLocal, setDueLocal] = useState("");
+  const [leadDays, setLeadDays] = useState<number | null>(null);
+  const [startAt, setStartAt] = useState<string | null>(null);
+  const [pinned, setPinned] = useState(false);
   const [tagsText, setTagsText] = useState("");
   const [pushSourceId, setPushSourceId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
@@ -119,6 +126,17 @@ export function QuestModal({
           : createDefaultRecurrence()
       );
       setDueLocal(toDatetimeLocal(quest.due_at));
+      setLeadDays(
+        typeof quest.game_data?.lead_days === "number"
+          ? quest.game_data.lead_days
+          : null
+      );
+      setStartAt(
+        typeof quest.game_data?.start_at === "string"
+          ? quest.game_data.start_at
+          : null
+      );
+      setPinned(Boolean(quest.game_data?.pinned));
       setTagsText((quest.tags ?? []).join(", "));
       setPushSourceId("");
     } else {
@@ -132,6 +150,9 @@ export function QuestModal({
       setParentBossId("");
       setRecurrence(createDefaultRecurrence());
       setDueLocal("");
+      setLeadDays(null);
+      setStartAt(null);
+      setPinned(false);
       setTagsText("");
       setPushSourceId("");
     }
@@ -185,6 +206,9 @@ export function QuestModal({
         due_at: dueIso,
         tags,
         difficulty,
+        lead_days: leadDays,
+        start_at: startAt,
+        pinned,
         ...(questType === "boss"
           ? { boss_max_hp: safeMaxHp, boss_hp: safeCurHp, parent_boss_id: null, recurrence: null }
           : questType === "daily"
@@ -609,6 +633,20 @@ export function QuestModal({
               />
             </div>
           </div>
+
+          <WorkingWindowEditor
+            questType={questType}
+            difficulty={difficulty}
+            dueAt={dueLocal ? new Date(dueLocal).toISOString() : null}
+            leadDays={leadDays}
+            startAt={startAt}
+            pinned={pinned}
+            onChange={(next) => {
+              setLeadDays(next.lead_days);
+              setStartAt(next.start_at);
+              if (next.pinned !== undefined) setPinned(next.pinned);
+            }}
+          />
 
           {!quest && sources.length > 0 && (
             <div>
