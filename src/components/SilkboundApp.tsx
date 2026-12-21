@@ -711,6 +711,7 @@ export function SilkboundApp() {
   };
 
   const handleCompleteQuest = async (questId: string) => {
+    if (soundEnabled) unlockBellAudio();
     setBusyId(questId);
     try {
       const res = await apiFetch<{
@@ -723,6 +724,7 @@ export function SilkboundApp() {
 
       setPlayerState(res.playerState);
       if (!res.alreadyCompleted && res.rewards) {
+        if (soundEnabled) playBellChime();
         pushToast(
           res.leveledUp
             ? `Level ${res.playerState.stats.level} Reached!`
