@@ -17,7 +17,7 @@ export async function GET() {
     await processDueRecurringQuests(playerState);
 
     const [quests, sources, events] = await Promise.all([
-      listQuests({ status: "all", limit: 150 }),
+      listQuests({ status: "all", excludeArchived: true, limit: 150 }),
       listNotionSources(),
       listEvents({ limit: 40 }),
     ]);

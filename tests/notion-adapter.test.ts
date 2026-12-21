@@ -184,4 +184,19 @@ describe("Schema-Agnostic Notion Adapter", () => {
     );
     expect(extractedNonExam.questType).toBe("main");
   });
+
+  it("maps isArchived to a checkbox property only when archived is mapped", () => {
+    expect(
+      buildNotionPropertyPayload(
+        { isArchived: true },
+        { title: "Name", archived: "Archived" }
+      )
+    ).toEqual({
+      Archived: { checkbox: true },
+    });
+
+    expect(
+      buildNotionPropertyPayload({ isArchived: true }, { title: "Name" })
+    ).toEqual({});
+  });
 });

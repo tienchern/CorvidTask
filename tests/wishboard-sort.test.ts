@@ -193,4 +193,24 @@ describe("filterAndSortQuests", () => {
     });
     expect(aliased.map((q) => q.id)).toEqual(working.map((q) => q.id));
   });
+
+  it("hides archived quests when statusFilter is all", () => {
+    const withStatuses = [
+      ...sampleQuests,
+      makeQuest({ id: "done-q", title: "Done Quest", status: "completed" }),
+      makeQuest({ id: "failed-q", title: "Failed Quest", status: "failed" }),
+      makeQuest({ id: "arch-q", title: "Archived Quest", status: "archived" }),
+    ];
+    const allRes = filterAndSortQuests(withStatuses, {
+      statusFilter: "all",
+      typeFilter: "all",
+      sourceFilter: "all",
+      search: "",
+      sortConfig: { ...DEFAULT_WISHBOARD_SORT, dueWindow: "all" },
+      nowMs,
+    });
+    expect(allRes.map((q) => q.id)).not.toContain("arch-q");
+    expect(allRes.map((q) => q.id)).toContain("done-q");
+    expect(allRes.map((q) => q.id)).toContain("failed-q");
+  });
 });

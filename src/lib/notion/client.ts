@@ -140,6 +140,7 @@ export async function updateNotionPage(params: {
     due_at?: string | null;
     tags?: string[];
     isDone?: boolean;
+    isArchived?: boolean;
   };
 }): Promise<NotionPageLike> {
   const notion = getNotionClient();

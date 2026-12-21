@@ -250,6 +250,7 @@ export function buildNotionPropertyPayload(
     due_at?: string | null;
     tags?: string[];
     isDone?: boolean;
+    isArchived?: boolean;
   },
   propertyMap: NotionPropertyMap
 ): Record<string, unknown> {
@@ -302,6 +303,12 @@ export function buildNotionPropertyPayload(
         status: { name: targetName },
       };
     }
+  }
+
+  if (fields.isArchived !== undefined && isMappedKey(propertyMap.archived)) {
+    properties[propertyMap.archived] = {
+      checkbox: fields.isArchived,
+    };
   }
 
   return properties;

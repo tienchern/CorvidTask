@@ -140,6 +140,7 @@ export async function savePlayerState(
 
 export async function listQuests(filters?: {
   status?: QuestStatus | "all";
+  excludeArchived?: boolean;
   source?: "notion" | "native" | "all";
   quest_type?: string;
   tag?: string;
@@ -155,6 +156,8 @@ export async function listQuests(filters?: {
 
   if (filters?.status && filters.status !== "all") {
     query = query.eq("status", filters.status);
+  } else if (filters?.excludeArchived) {
+    query = query.neq("status", "archived");
   }
   if (filters?.source && filters.source !== "all") {
     query = query.eq("source", filters.source);
@@ -201,6 +204,7 @@ export function triggerNonBlockingNotionPush(
     due_at?: string | null;
     tags?: string[];
     isDone?: boolean;
+    isArchived?: boolean;
   },
   actor: EventActor
 ) {
@@ -666,8 +670,13 @@ export async function failQuest(
     },
   });
 
+  const quest = updatedQuest as QuestRecord;
+  if (quest.source === "notion") {
+    triggerNonBlockingNotionPush(quest, { isArchived: true }, actor);
+  }
+
   return {
-    quest: updatedQuest as QuestRecord,
+    quest,
     playerState: savedPlayer,
     alreadyFailed: false,
     damage: outcome.damage,
@@ -1594,7 +1603,9 @@ export async function upsertNotionQuests(
         game_data: nextGameData,
       };
 
-      if (!transitionedActiveToCompleted && statusChanged) {
+      const preserveFailedOnNotionArchive =
+        existing.status === "failed" && item.status === "archived";
+      if (!transitionedActiveToCompleted && statusChanged && !preserveFailedOnNotionArchive) {
         updatePatch.status = item.status;
         if (item.status === "completed") {
           updatePatch.completed_at = existing.completed_at ?? nowIso;

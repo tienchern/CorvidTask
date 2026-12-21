@@ -203,7 +203,11 @@ export function filterAndSortQuests(
   const endOfWeekMs = nowMs + 7 * 24 * 60 * 60 * 1000;
 
   const filtered = quests.filter((q) => {
-    if (statusFilter !== "all" && q.status !== statusFilter) return false;
+    if (statusFilter === "all") {
+      if (q.status === "archived") return false;
+    } else if (q.status !== statusFilter) {
+      return false;
+    }
     if (typeFilter !== "all" && q.quest_type !== typeFilter) return false;
     if (sourceFilter !== "all" && q.source !== sourceFilter) return false;
 
