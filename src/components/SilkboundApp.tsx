@@ -622,6 +622,39 @@ export function SilkboundApp() {
     }
   };
 
+  const handleDeleteQuest = async (quest: QuestRecord) => {
+    setGlobalBusy(true);
+    try {
+      const res = await apiFetch<{
+        deleted: 1;
+        id: string;
+        notion_archived: boolean;
+        notion_error?: string;
+      }>(`/api/ui/quests/${quest.id}`, {
+        method: "DELETE",
+      });
+      setQuests((prev) => prev.filter((q) => q.id !== quest.id));
+      setEditingQuest((prev) => (prev?.id === quest.id ? null : prev));
+      if (res.notion_error) {
+        pushToast(
+          "Quest Deleted Locally",
+          `Notion archive failed: ${res.notion_error}`,
+          "gold"
+        );
+      } else {
+        pushToast(
+          "Quest Deleted",
+          res.notion_archived
+            ? `${quest.title} archived in Notion (no HP loss)`
+            : `${quest.title} removed (no HP loss)`,
+          "moss"
+        );
+      }
+    } finally {
+      setGlobalBusy(false);
+    }
+  };
+
   const handleUpdateWorkingWindow = async (
     questId: string,
     patch: { lead_days: number | null; start_at: string | null; pinned?: boolean }
@@ -1598,6 +1631,7 @@ export function SilkboundApp() {
         bossQuests={activeBossQuests}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveQuest}
+        onDelete={handleDeleteQuest}
       />
 
       {/* Freeze Mode Modal */}

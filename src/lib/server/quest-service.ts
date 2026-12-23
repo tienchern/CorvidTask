@@ -1696,8 +1696,14 @@ export async function clearQuestsBySource(
 
 export async function deleteQuestById(
   id: string,
-  actor: EventActor
-): Promise<{ deleted: 1; id: string }> {
+  actor: EventActor,
+  options?: { archiveInNotion?: boolean }
+): Promise<{
+  deleted: 1;
+  id: string;
+  notion_archived: boolean;
+  notion_error?: string;
+}> {
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(id)) {
@@ -1705,6 +1711,63 @@ export async function deleteQuestById(
   }
 
   const supabase = getSupabaseAdmin();
+  const { data: existing, error: fetchErr } = await supabase
+    .from("quests")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchErr) {
+    throw new ServiceError(`Failed to load quest: ${fetchErr.message}`, 500);
+  }
+
+  if (!existing) {
+    throw new ServiceError("Quest not found.", 404);
+  }
+
+  const quest = existing as QuestRecord;
+  let notionArchived = false;
+  let notionError: string | undefined;
+
+  if (
+    options?.archiveInNotion &&
+    quest.source === "notion" &&
+    quest.notion_page_id &&
+    quest.notion_source_id
+  ) {
+    try {
+      const { data: src, error: srcErr } = await supabase
+        .from("notion_sources")
+        .select("*")
+        .eq("id", quest.notion_source_id)
+        .maybeSingle();
+
+      if (srcErr || !src) {
+        throw new Error(srcErr?.message ?? "Notion source mapping not found.");
+      }
+
+      const source = src as NotionSourceRecord;
+      await updateNotionPage({
+        notionPageId: quest.notion_page_id,
+        propertyMap: source.property_map,
+        fields: { isArchived: true },
+      });
+      notionArchived = true;
+    } catch (err) {
+      notionError = err instanceof Error ? err.message : String(err);
+      await appendEvent({
+        eventType: "notion_push_error",
+        actor,
+        questId: quest.id,
+        payload: {
+          notion_page_id: quest.notion_page_id,
+          error: notionError,
+          attempted_fields: { isArchived: true },
+        },
+      });
+    }
+  }
+
   const { data: deletedRows, error } = await supabase
     .from("quests")
     .delete()
@@ -1729,12 +1792,16 @@ export async function deleteQuestById(
       deleted_quest_id: removed.id,
       title: removed.title,
       source: removed.source,
+      archived_in_notion: notionArchived,
+      ...(notionError ? { notion_error: notionError } : {}),
     },
   });
 
   return {
     deleted: 1,
     id: removed.id,
+    notion_archived: notionArchived,
+    ...(notionError ? { notion_error: notionError } : {}),
   };
 }
 

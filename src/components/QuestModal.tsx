@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Repeat, X } from "lucide-react";
+import { Repeat, Trash2, X } from "lucide-react";
 import { ChecklistEditor } from "@/components/ChecklistEditor";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
 import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
@@ -45,6 +45,7 @@ interface QuestModalProps {
     checklist?: QuestChecklistItem[];
     push_to_notion_source_id?: string | null;
   }) => Promise<void>;
+  onDelete?: (quest: QuestRecord) => Promise<void>;
 }
 
 const WEEKDAY_BUTTONS = [
@@ -74,6 +75,7 @@ export function QuestModal({
   bossQuests,
   onClose,
   onSave,
+  onDelete,
 }: QuestModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -94,11 +96,15 @@ export function QuestModal({
   const [tagsText, setTagsText] = useState("");
   const [pushSourceId, setPushSourceId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setConfirmDelete(false);
+    setDeleting(false);
     if (quest) {
       const diff = Number(quest.game_data?.difficulty ?? 2);
       const defMax = 50 + diff * 50;
@@ -695,21 +701,77 @@ export function QuestModal({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded border border-[#dcd0b8]/20 px-4 py-2 text-xs uppercase tracking-wider text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded border border-[#e45063]/60 bg-[#c9384a] px-5 py-2 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] transition hover:bg-[#d94457] disabled:opacity-50"
-            >
-              {submitting ? "Inscribing..." : quest ? "Save Changes" : "Inscribe Wish"}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div>
+              {quest && onDelete && (
+                !confirmDelete ? (
+                  <button
+                    type="button"
+                    disabled={submitting || deleting}
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 rounded border border-[#dcd0b8]/20 px-3 py-2 text-xs uppercase tracking-wider text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063] disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {quest.source === "notion" ? "Delete & Archive" : "Delete"}
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={submitting || deleting}
+                      onClick={async () => {
+                        setDeleting(true);
+                        setError(null);
+                        try {
+                          await onDelete(quest);
+                          onClose();
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not delete quest."
+                          );
+                        } finally {
+                          setDeleting(false);
+                        }
+                      }}
+                      className="rounded border border-[#e45063]/70 bg-[#c9384a]/25 px-3 py-2 text-xs font-semibold text-[#f28a97] hover:bg-[#c9384a]/40 disabled:opacity-50"
+                    >
+                      {deleting
+                        ? "Deleting..."
+                        : quest.source === "notion"
+                          ? "Confirm Delete (Archives in Notion)"
+                          : "Confirm Delete"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => setConfirmDelete(false)}
+                      className="rounded border border-[#dcd0b8]/15 px-2.5 py-2 text-xs text-[#9e9687]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                )
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={submitting || deleting}
+                onClick={onClose}
+                className="rounded border border-[#dcd0b8]/20 px-4 py-2 text-xs uppercase tracking-wider text-[#9e9687] transition hover:border-[#dcd0b8]/40 hover:text-[#ece6d8]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || deleting}
+                className="rounded border border-[#e45063]/60 bg-[#c9384a] px-5 py-2 text-xs font-semibold uppercase tracking-wider text-[#ece6d8] transition hover:bg-[#d94457] disabled:opacity-50"
+              >
+                {submitting ? "Inscribing..." : quest ? "Save Changes" : "Inscribe Wish"}
+              </button>
+            </div>
           </div>
         </form>
       </div>

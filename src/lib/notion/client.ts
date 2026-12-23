@@ -149,14 +149,23 @@ export async function updateNotionPage(params: {
   }
 
   const properties = buildNotionPropertyPayload(params.fields, params.propertyMap);
-  if (Object.keys(properties).length === 0) {
+  const hasArchiveFlag = params.fields.isArchived !== undefined;
+  if (Object.keys(properties).length === 0 && !hasArchiveFlag) {
     return { id: params.notionPageId };
   }
 
-  const updated = await notion.pages.update({
+  const payload: Parameters<Client["pages"]["update"]>[0] = {
     page_id: params.notionPageId,
-    properties: properties as Parameters<Client["pages"]["update"]>[0]["properties"],
-  });
+  };
+  if (Object.keys(properties).length > 0) {
+    payload.properties =
+      properties as Parameters<Client["pages"]["update"]>[0]["properties"];
+  }
+  if (hasArchiveFlag) {
+    payload.archived = params.fields.isArchived;
+  }
+
+  const updated = await notion.pages.update(payload);
 
   return updated as unknown as NotionPageLike;
 }
