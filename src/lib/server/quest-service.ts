@@ -1747,12 +1747,16 @@ export async function deleteQuestById(
       }
 
       const source = src as NotionSourceRecord;
-      await updateNotionPage({
-        notionPageId: quest.notion_page_id,
-        propertyMap: source.property_map,
-        fields: { isArchived: true },
-      });
-      notionArchived = true;
+      if (!source.property_map?.archived) {
+        notionError = `No 'archived' checkbox property mapped for ${source.label}.`;
+      } else {
+        await updateNotionPage({
+          notionPageId: quest.notion_page_id,
+          propertyMap: source.property_map,
+          fields: { isArchived: true },
+        });
+        notionArchived = true;
+      }
     } catch (err) {
       notionError = err instanceof Error ? err.message : String(err);
       await appendEvent({
