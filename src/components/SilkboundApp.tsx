@@ -27,6 +27,7 @@ import { WishboardTab } from "@/components/WishboardTab";
 import {
   getNotificationPermission,
   playBellChime,
+  playTaskBell,
   requestNotificationPermission,
   showLoomNotification,
   unlockBellAudio,
@@ -757,7 +758,7 @@ export function SilkboundApp() {
 
       setPlayerState(res.playerState);
       if (!res.alreadyCompleted && res.rewards) {
-        if (soundEnabled) playBellChime();
+        if (soundEnabled) playTaskBell();
         pushToast(
           res.leveledUp
             ? `Level ${res.playerState.stats.level} Reached!`

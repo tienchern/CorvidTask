@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Filter,
   Flame,
   Link2,
   ListChecks,
@@ -117,6 +118,7 @@ export function WishboardTab({
   const [statusFilter, setStatusFilter] = useState<QuestStatus | "all">("active");
   const [sourceFilter, setSourceFilter] = useState<"all" | "notion" | "native">("all");
   const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailQuestId, setDetailQuestId] = useState<string | null>(null);
   const [sortModalOpen, setSortModalOpen] = useState(false);
   const [expandedBossIds, setExpandedBossIds] = useState<Record<string, boolean>>({});
@@ -216,6 +218,54 @@ export function WishboardTab({
     [sortConfig]
   );
 
+  const activeFilterLabels = useMemo(() => {
+    const labels: string[] = [];
+    if (typeFilter !== "all") {
+      const map: Record<string, string> = {
+        main: "Main",
+        boss: "Boss Trial",
+        daily: "Daily Rite",
+        side: "Side Wish",
+      };
+      labels.push(map[typeFilter] ?? typeFilter);
+    }
+    if (statusFilter !== "active") {
+      const map: Record<string, string> = {
+        completed: "Fulfilled",
+        failed: "Forsaken",
+        all: "All Statuses",
+      };
+      labels.push(map[statusFilter] ?? statusFilter);
+    }
+    if (sourceFilter !== "all") {
+      labels.push(sourceFilter === "notion" ? "Notion" : "Native");
+    }
+    if (search.trim()) {
+      labels.push(`"${search.trim()}"`);
+    }
+    if (sortConfig.dueWindow !== "working" && sortConfig.dueWindow !== "actionable") {
+      const map: Record<string, string> = {
+        all: "All Horizons",
+        overdue: "Overdue",
+        today: "Today",
+        week: "Next 7d",
+        has_due: "Has Deadline",
+        no_due: "No Deadline",
+      };
+      labels.push(map[sortConfig.dueWindow] ?? sortConfig.dueWindow);
+    }
+    if (sortConfig.subtaskScope !== "hide_subtasks") {
+      labels.push(sortConfig.subtaskScope === "all" ? "Flat" : "Subtasks Only");
+    }
+    if (sortConfig.minDifficulty > 1) {
+      labels.push(`${sortConfig.minDifficulty}★+`);
+    }
+    if (sortConfig.selectedTag.trim()) {
+      labels.push(`#${sortConfig.selectedTag.trim()}`);
+    }
+    return labels;
+  }, [typeFilter, statusFilter, sourceFilter, search, sortConfig]);
+
   const counts = useMemo(() => {
     const active = quests.filter((q) => q.status === "active");
     return {
@@ -275,155 +325,226 @@ export function WishboardTab({
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="silk-card rounded-md p-3.5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "all", label: `All Active (${counts.all})` },
-              { id: "main", label: `Main (${counts.main})` },
-              { id: "boss", label: `Boss Trial (${counts.boss})` },
-              { id: "daily", label: `Daily Rite (${counts.daily})` },
-              { id: "side", label: `Side Wish (${counts.side})` },
-            ].map((tab) => {
-              const active = typeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTypeFilter(tab.id)}
-                  className={`rounded-sm border px-2.5 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "border-[#c9384a]/70 bg-[#c9384a]/20 text-[#ece6d8]"
-                      : "border-[#dcd0b8]/12 bg-[#0b0d13]/70 text-[#9e9687] hover:border-[#dcd0b8]/30 hover:text-[#ece6d8]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:w-48 sm:flex-none">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#656058]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search wishes..."
-                className="w-full rounded border border-[#dcd0b8]/15 bg-[#0b0d13] py-1.5 pr-3 pl-8 text-xs text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
+      {/* Collapsible Filters */}
+      <div className="silk-card rounded-md">
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((prev) => !prev)}
+          aria-expanded={filtersOpen}
+          aria-controls="wishboard-filters-panel"
+          className="flex w-full items-center justify-between gap-3 rounded-md px-3.5 py-2.5 text-left transition hover:bg-white/[0.02]"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#ece6d8]">
+              <Filter
+                className={`h-3.5 w-3.5 transition-colors ${
+                  filtersOpen || activeFilterLabels.length > 0
+                    ? "text-[#d9a648]"
+                    : "text-[#9e9687]"
+                }`}
               />
-            </div>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as QuestStatus | "all")}
-              className="rounded border border-[#dcd0b8]/15 bg-[#0b0d13] px-2.5 py-1.5 text-xs text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
-            >
-              <option value="active">Active</option>
-              <option value="completed">Fulfilled</option>
-              <option value="failed">Forsaken</option>
-              <option value="all">All Statuses</option>
-            </select>
-
-            <select
-              value={sourceFilter}
-              onChange={(e) =>
-                setSourceFilter(e.target.value as "all" | "notion" | "native")
-              }
-              className="rounded border border-[#dcd0b8]/15 bg-[#0b0d13] px-2.5 py-1.5 text-xs text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
-            >
-              <option value="all">All Sources</option>
-              <option value="notion">Notion</option>
-              <option value="native">Native</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setSortModalOpen(true)}
-              title={`Sort by ${SORT_FIELD_LABELS[sortConfig.primaryField].label}`}
-              className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition ${
-                customSortCount > 0
-                  ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79] hover:bg-[#d9a648]/25"
-                  : "border-[#dcd0b8]/15 bg-[#0b0d13] text-[#ece6d8] hover:border-[#dcd0b8]/35"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Sort</span>
-              {customSortCount > 0 && (
-                <span className="rounded-full bg-[#d9a648]/25 px-1.5 py-0.2 font-mono text-[10px] text-[#f2cb79]">
-                  {customSortCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Quick Horizon & Subtask Scope Bar */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#dcd0b8]/10 pt-2.5 text-[11px]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
-              Horizon:
+              <span>Filters</span>
             </span>
-            {[
-              { id: "working" as const, label: "Working" },
-              { id: "today" as const, label: "Today" },
-              { id: "all" as const, label: "All" },
-            ].map((h) => {
-              const active =
-                sortConfig.dueWindow === h.id ||
-                (h.id === "working" && sortConfig.dueWindow === "actionable");
-              return (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => updateSortConfig({ ...sortConfig, dueWindow: h.id })}
-                  className={`rounded-sm border px-2 py-0.5 font-mono transition ${
-                    active
-                      ? "border-[#7ecad6]/65 bg-[#7ecad6]/18 text-[#a6dee7]"
-                      : "border-[#dcd0b8]/12 bg-[#0b0d13]/70 text-[#9e9687] hover:border-[#dcd0b8]/30 hover:text-[#ece6d8]"
-                  }`}
-                >
-                  {h.label}
-                </button>
-              );
-            })}
-            {laterCount > 0 && (
-              <span className="ml-1 font-mono text-[10px] text-[#656058]">
-                ({laterCount} later hidden)
+
+            {activeFilterLabels.length > 0 && (
+              <span className="rounded-full bg-[#d9a648]/20 px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#f2cb79]">
+                {activeFilterLabels.length}
               </span>
+            )}
+
+            {!filtersOpen && activeFilterLabels.length > 0 && (
+              <div className="hidden min-w-0 flex-wrap items-center gap-1 sm:flex">
+                {activeFilterLabels.slice(0, 3).map((label) => (
+                  <span
+                    key={label}
+                    className="max-w-[140px] truncate rounded-sm border border-[#dcd0b8]/12 bg-[#0b0d13]/70 px-1.5 py-0.5 font-mono text-[10px] text-[#9e9687]"
+                  >
+                    {label}
+                  </span>
+                ))}
+                {activeFilterLabels.length > 3 && (
+                  <span className="font-mono text-[10px] text-[#656058]">
+                    +{activeFilterLabels.length - 3}
+                  </span>
+                )}
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
-              Subtasks:
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span className="font-mono text-[11px] text-[#9e9687]">
+              {filtered.length} {filtered.length === 1 ? "wish" : "wishes"}
+              {laterCount > 0 ? ` · ${laterCount} later` : ""}
             </span>
-            <button
-              type="button"
-              onClick={() =>
-                updateSortConfig({
-                  ...sortConfig,
-                  subtaskScope:
-                    sortConfig.subtaskScope === "hide_subtasks"
-                      ? "all"
-                      : "hide_subtasks",
-                })
-              }
-              className={`rounded-sm border px-2 py-0.5 font-mono transition ${
-                sortConfig.subtaskScope === "hide_subtasks"
-                  ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79]"
-                  : "border-[#dcd0b8]/15 bg-[#0b0d13]/70 text-[#9e9687] hover:text-[#ece6d8]"
+            <ChevronDown
+              className={`h-4 w-4 text-[#9e9687] transition-transform duration-200 ${
+                filtersOpen ? "rotate-180 text-[#ece6d8]" : ""
               }`}
-              title={
-                sortConfig.subtaskScope === "hide_subtasks"
-                  ? "Linked subtasks are nested inside Boss cards — click to show separately"
-                  : "Showing linked subtasks as separate cards — click to nest"
-              }
-            >
-              {sortConfig.subtaskScope === "hide_subtasks" ? "Nested" : "Flat"}
-            </button>
+            />
+          </div>
+        </button>
+
+        <div
+          id="wishboard-filters-panel"
+          aria-hidden={!filtersOpen}
+          className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out ${
+            filtersOpen
+              ? "visible grid-rows-[1fr] opacity-100"
+              : "invisible grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="border-t border-[#dcd0b8]/10 px-3.5 pt-3 pb-3.5">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "all", label: `All Active (${counts.all})` },
+                    { id: "main", label: `Main (${counts.main})` },
+                    { id: "boss", label: `Boss Trial (${counts.boss})` },
+                    { id: "daily", label: `Daily Rite (${counts.daily})` },
+                    { id: "side", label: `Side Wish (${counts.side})` },
+                  ].map((tab) => {
+                    const active = typeFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setTypeFilter(tab.id)}
+                        className={`rounded-sm border px-2.5 py-1.5 text-xs font-medium transition ${
+                          active
+                            ? "border-[#c9384a]/70 bg-[#c9384a]/20 text-[#ece6d8]"
+                            : "border-[#dcd0b8]/12 bg-[#0b0d13]/70 text-[#9e9687] hover:border-[#dcd0b8]/30 hover:text-[#ece6d8]"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 sm:w-48 sm:flex-none">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#656058]" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search wishes..."
+                      className="w-full rounded border border-[#dcd0b8]/15 bg-[#0b0d13] py-1.5 pr-3 pl-8 text-xs text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
+                    />
+                  </div>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as QuestStatus | "all")}
+                    className="rounded border border-[#dcd0b8]/15 bg-[#0b0d13] px-2.5 py-1.5 text-xs text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
+                  >
+                    <option value="active">Active</option>
+                    <option value="completed">Fulfilled</option>
+                    <option value="failed">Forsaken</option>
+                    <option value="all">All Statuses</option>
+                  </select>
+
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) =>
+                      setSourceFilter(e.target.value as "all" | "notion" | "native")
+                    }
+                    className="rounded border border-[#dcd0b8]/15 bg-[#0b0d13] px-2.5 py-1.5 text-xs text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
+                  >
+                    <option value="all">All Sources</option>
+                    <option value="notion">Notion</option>
+                    <option value="native">Native</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setSortModalOpen(true)}
+                    title={`Sort by ${SORT_FIELD_LABELS[sortConfig.primaryField].label}`}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium transition ${
+                      customSortCount > 0
+                        ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79] hover:bg-[#d9a648]/25"
+                        : "border-[#dcd0b8]/15 bg-[#0b0d13] text-[#ece6d8] hover:border-[#dcd0b8]/35"
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>Sort</span>
+                    {customSortCount > 0 && (
+                      <span className="rounded-full bg-[#d9a648]/25 px-1.5 py-0.2 font-mono text-[10px] text-[#f2cb79]">
+                        {customSortCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Horizon & Subtask Scope Bar */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#dcd0b8]/10 pt-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
+                    Horizon:
+                  </span>
+                  {[
+                    { id: "working" as const, label: "Working" },
+                    { id: "today" as const, label: "Today" },
+                    { id: "all" as const, label: "All" },
+                  ].map((h) => {
+                    const active =
+                      sortConfig.dueWindow === h.id ||
+                      (h.id === "working" && sortConfig.dueWindow === "actionable");
+                    return (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => updateSortConfig({ ...sortConfig, dueWindow: h.id })}
+                        className={`rounded-sm border px-2 py-0.5 font-mono transition ${
+                          active
+                            ? "border-[#7ecad6]/65 bg-[#7ecad6]/18 text-[#a6dee7]"
+                            : "border-[#dcd0b8]/12 bg-[#0b0d13]/70 text-[#9e9687] hover:border-[#dcd0b8]/30 hover:text-[#ece6d8]"
+                        }`}
+                      >
+                        {h.label}
+                      </button>
+                    );
+                  })}
+                  {laterCount > 0 && (
+                    <span className="ml-1 font-mono text-[10px] text-[#656058]">
+                      ({laterCount} later hidden)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#9e9687]">
+                    Subtasks:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSortConfig({
+                        ...sortConfig,
+                        subtaskScope:
+                          sortConfig.subtaskScope === "hide_subtasks"
+                            ? "all"
+                            : "hide_subtasks",
+                      })
+                    }
+                    className={`rounded-sm border px-2 py-0.5 font-mono transition ${
+                      sortConfig.subtaskScope === "hide_subtasks"
+                        ? "border-[#d9a648]/55 bg-[#d9a648]/15 text-[#f2cb79]"
+                        : "border-[#dcd0b8]/15 bg-[#0b0d13]/70 text-[#9e9687] hover:text-[#ece6d8]"
+                    }`}
+                    title={
+                      sortConfig.subtaskScope === "hide_subtasks"
+                        ? "Linked subtasks are nested inside Boss cards — click to show separately"
+                        : "Showing linked subtasks as separate cards — click to nest"
+                    }
+                  >
+                    {sortConfig.subtaskScope === "hide_subtasks" ? "Nested" : "Flat"}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

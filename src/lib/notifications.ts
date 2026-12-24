@@ -51,6 +51,94 @@ export function playBellChime(): void {
   }
 }
 
+export function playTaskBell(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const triggerBell = () => {
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.24, now);
+      master.connect(ctx.destination);
+
+      // Brass/shrine bell inharmonic partials (A5 fundamental)
+      const fundamental = 880;
+      const partials: Array<{ ratio: number; gain: number; decay: number }> = [
+        { ratio: 0.5, gain: 0.08, decay: 2.0 },
+        { ratio: 1.0, gain: 0.5, decay: 2.2 },
+        { ratio: 1.004, gain: 0.18, decay: 2.0 },
+        { ratio: 2.0, gain: 0.28, decay: 1.35 },
+        { ratio: 2.756, gain: 0.16, decay: 0.72 },
+        { ratio: 3.0, gain: 0.09, decay: 0.52 },
+        { ratio: 4.07, gain: 0.08, decay: 0.3 },
+        { ratio: 5.4, gain: 0.045, decay: 0.14 },
+      ];
+
+      let maxStop = now + 2.3;
+      for (const p of partials) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(fundamental * p.ratio, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(p.gain, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
+
+        osc.connect(gain);
+        gain.connect(master);
+        osc.start(now);
+        const stopAt = now + p.decay + 0.05;
+        osc.stop(stopAt);
+        if (stopAt > maxStop) maxStop = stopAt;
+      }
+
+      // Short metallic striker/clapper transient
+      const burstLength = Math.floor(ctx.sampleRate * 0.025);
+      const noiseBuffer = ctx.createBuffer(1, burstLength, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < burstLength; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / burstLength);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(3800, now);
+      filter.Q.setValueAtTime(3.0, now);
+
+      const strikeGain = ctx.createGain();
+      strikeGain.gain.setValueAtTime(0.14, now);
+      strikeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+
+      noise.connect(filter);
+      filter.connect(strikeGain);
+      strikeGain.connect(master);
+      noise.start(now);
+      noise.stop(now + 0.03);
+
+      // Disconnect master after ring finishes
+      window.setTimeout(() => {
+        try {
+          master.disconnect();
+        } catch {
+          // Ignore already disconnected node
+        }
+      }, Math.ceil((maxStop - now + 0.1) * 1000));
+    };
+
+    if (ctx.state === "suspended") {
+      void ctx.resume().then(triggerBell).catch(() => {});
+    } else {
+      triggerBell();
+    }
+  } catch {
+    // Ignore autoplay restrictions
+  }
+}
+
 export function isNotificationSupported(): boolean {
   return typeof window !== "undefined" && "Notification" in window;
 }
