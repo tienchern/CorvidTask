@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { Repeat, Trash2, X } from "lucide-react";
 import { ChecklistEditor } from "@/components/ChecklistEditor";
+import { DueDatePicker } from "@/components/DueDatePicker";
 import { CardCornerFlourishes } from "@/components/SilksongOrnaments";
 import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
+import { combineDueDateParts, parseDueDateParts } from "@/lib/due-date";
 import { getDifficultyMultiplier } from "@/lib/game/mechanics";
 import {
   createDefaultRecurrence,
@@ -58,16 +60,6 @@ const WEEKDAY_BUTTONS = [
   { day: 6, label: "Sat" },
 ];
 
-function toDatetimeLocal(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
-}
-
 export function QuestModal({
   open,
   quest,
@@ -88,7 +80,8 @@ export function QuestModal({
   const [recurrence, setRecurrence] = useState<QuestRecurrence>(() =>
     createDefaultRecurrence()
   );
-  const [dueLocal, setDueLocal] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [dueTime, setDueTime] = useState("");
   const [leadDays, setLeadDays] = useState<number | null>(null);
   const [startAt, setStartAt] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
@@ -135,7 +128,9 @@ export function QuestModal({
             })
           : createDefaultRecurrence()
       );
-      setDueLocal(toDatetimeLocal(quest.due_at));
+      const dueParts = parseDueDateParts(quest.due_at);
+      setDueDate(dueParts.date);
+      setDueTime(dueParts.time);
       setLeadDays(
         typeof quest.game_data?.lead_days === "number"
           ? quest.game_data.lead_days
@@ -162,7 +157,8 @@ export function QuestModal({
       setHpCustomized(false);
       setParentBossId("");
       setRecurrence(createDefaultRecurrence());
-      setDueLocal("");
+      setDueDate("");
+      setDueTime("");
       setLeadDays(null);
       setStartAt(null);
       setPinned(false);
@@ -205,7 +201,7 @@ export function QuestModal({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      const dueIso = dueLocal ? new Date(dueLocal).toISOString() : null;
+      const dueIso = combineDueDateParts(dueDate, dueTime);
 
       const safeMaxHp = Math.max(10, Math.round(Number(bossMaxHp) || 100));
       const safeCurHp = quest
@@ -626,37 +622,37 @@ export function QuestModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
-                Due Date
-              </label>
-              <input
-                type="datetime-local"
-                value={dueLocal}
-                onChange={(e) => setDueLocal(e.target.value)}
-                className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] focus:border-[#c9384a] focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
+              Due Date
+            </label>
+            <DueDatePicker
+              date={dueDate}
+              time={dueTime}
+              onChange={(next) => {
+                setDueDate(next.date);
+                setDueTime(next.time);
+              }}
+            />
+          </div>
 
-            <div>
-              <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
-                Tags (comma-separated)
-              </label>
-              <input
-                type="text"
-                value={tagsText}
-                onChange={(e) => setTagsText(e.target.value)}
-                placeholder="study, deep-work, errands"
-                className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-xs uppercase tracking-wider text-[#9e9687]">
+              Tags (comma-separated)
+            </label>
+            <input
+              type="text"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              placeholder="study, deep-work, errands"
+              className="w-full rounded border border-[#dcd0b8]/20 bg-[#0b0d13] px-3 py-2 text-sm text-[#ece6d8] placeholder-[#656058] focus:border-[#c9384a] focus:outline-none"
+            />
           </div>
 
           <WorkingWindowEditor
             questType={questType}
             difficulty={difficulty}
-            dueAt={dueLocal ? new Date(dueLocal).toISOString() : null}
+            dueAt={combineDueDateParts(dueDate, dueTime)}
             leadDays={leadDays}
             startAt={startAt}
             pinned={pinned}

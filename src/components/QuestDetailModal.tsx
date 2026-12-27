@@ -27,6 +27,7 @@ import {
   RosaryIcon,
 } from "@/components/SilksongOrnaments";
 import { WorkingWindowEditor } from "@/components/WorkingWindowEditor";
+import { formatDueDateDisplay } from "@/lib/due-date";
 import { computeQuestRewards } from "@/lib/game/mechanics";
 import { formatRecurrenceSummary } from "@/lib/game/recurrence";
 import {
@@ -209,7 +210,7 @@ export function QuestDetailModal({
             {quest.due_at && (
               <span className="inline-flex items-center gap-1 font-mono text-[#9e9687]">
                 <Clock className="h-3.5 w-3.5" />
-                Due: {new Date(quest.due_at).toLocaleString()}
+                Due: {formatDueDateDisplay(quest.due_at)}
               </span>
             )}
           </div>

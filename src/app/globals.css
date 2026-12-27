@@ -8,6 +8,7 @@
 }
 
 :root {
+  color-scheme: dark;
   --bg-void: #08090d;
   --bg-obsidian: #101219;
   --bg-card: #141721;
