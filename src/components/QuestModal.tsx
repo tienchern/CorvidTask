@@ -708,7 +708,7 @@ export function QuestModal({
                     className="inline-flex items-center gap-1.5 rounded border border-[#dcd0b8]/20 px-3 py-2 text-xs uppercase tracking-wider text-[#9e9687] transition hover:border-[#c9384a]/60 hover:text-[#e45063] disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    {quest.source === "notion" ? "Delete & Archive" : "Delete"}
+                    Archive
                   </button>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -725,7 +725,7 @@ export function QuestModal({
                           setError(
                             err instanceof Error
                               ? err.message
-                              : "Could not delete quest."
+                              : "Could not archive quest."
                           );
                         } finally {
                           setDeleting(false);
@@ -734,10 +734,10 @@ export function QuestModal({
                       className="rounded border border-[#e45063]/70 bg-[#c9384a]/25 px-3 py-2 text-xs font-semibold text-[#f28a97] hover:bg-[#c9384a]/40 disabled:opacity-50"
                     >
                       {deleting
-                        ? "Deleting..."
+                        ? "Archiving..."
                         : quest.source === "notion"
-                          ? "Confirm Delete (Archives in Notion)"
-                          : "Confirm Delete"}
+                          ? "Confirm Archive (Also in Notion)"
+                          : "Confirm Archive"}
                     </button>
                     <button
                       type="button"

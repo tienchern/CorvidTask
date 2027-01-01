@@ -627,7 +627,7 @@ export function SilkboundApp() {
     setGlobalBusy(true);
     try {
       const res = await apiFetch<{
-        deleted: 1;
+        archived: 1;
         id: string;
         notion_archived: boolean;
         notion_error?: string;
@@ -638,16 +638,16 @@ export function SilkboundApp() {
       setEditingQuest((prev) => (prev?.id === quest.id ? null : prev));
       if (res.notion_error) {
         pushToast(
-          "Quest Deleted Locally",
+          "Quest Archived Locally",
           `Notion archive failed: ${res.notion_error}`,
           "gold"
         );
       } else {
         pushToast(
-          "Quest Deleted",
+          "Quest Archived",
           res.notion_archived
             ? `${quest.title} archived in Notion (no HP loss)`
-            : `${quest.title} removed (no HP loss)`,
+            : `${quest.title} archived (no HP loss)`,
           "moss"
         );
       }

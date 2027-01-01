@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiOk } from "@/lib/api-response";
-import { deleteQuestById, updateQuest } from "@/lib/server/quest-service";
+import { archiveQuestById, updateQuest } from "@/lib/server/quest-service";
 import {
   handleRouteError,
   parseJsonBody,
@@ -34,7 +34,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const result = await deleteQuestById(id, "user", { archiveInNotion: true });
+    const result = await archiveQuestById(id, "user", { archiveInNotion: true });
     return apiOk(result);
   } catch (err) {
     return handleRouteError(err);
